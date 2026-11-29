@@ -64,11 +64,52 @@
         linear-gradient(to bottom, rgba(180, 162, 142, 0.13) 1px, transparent 1px);
       background-size: 20px 20px;
     }
-    /* 頂部區塊白色雪花點綴底紋 */
+    /* 隱藏橫向捲軸但保留流暢滑動 */
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    /* 頂部區塊溫潤亞麻奶茶底（稍微加深以襯托雪花、櫻花與紙飛機） */
     .header-snow-bg {
-      background-color: rgba(239, 230, 216, 0.96);
-      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='160' viewBox='0 0 240 160'%3E%3Ccircle cx='14' cy='14' r='2.1' fill='%23FFFFFF' fill-opacity='0.76'/%3E%3Ccircle cx='34' cy='28' r='4.1' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='58' cy='16' r='1.7' fill='%23FFFFFF' fill-opacity='0.72'/%3E%3Ccircle cx='78' cy='34' r='2.8' fill='%23FFFFFF' fill-opacity='0.78'/%3E%3Ccircle cx='104' cy='18' r='4.2' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='132' cy='28' r='1.8' fill='%23FFFFFF' fill-opacity='0.72'/%3E%3Ccircle cx='158' cy='14' r='3.4' fill='%23FFFFFF' fill-opacity='0.78'/%3E%3Ccircle cx='184' cy='32' r='4.3' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='212' cy='18' r='2.2' fill='%23FFFFFF' fill-opacity='0.75'/%3E%3Ccircle cx='232' cy='36' r='1.6' fill='%23FFFFFF' fill-opacity='0.7'/%3E%3Ccircle cx='24' cy='62' r='2.4' fill='%23FFFFFF' fill-opacity='0.75'/%3E%3Ccircle cx='48' cy='80' r='4.2' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='74' cy='64' r='1.8' fill='%23FFFFFF' fill-opacity='0.72'/%3E%3Ccircle cx='96' cy='84' r='3.3' fill='%23FFFFFF' fill-opacity='0.78'/%3E%3Ccircle cx='122' cy='66' r='2.1' fill='%23FFFFFF' fill-opacity='0.74'/%3E%3Ccircle cx='148' cy='78' r='4.1' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='174' cy='62' r='1.7' fill='%23FFFFFF' fill-opacity='0.7'/%3E%3Ccircle cx='198' cy='82' r='3.5' fill='%23FFFFFF' fill-opacity='0.8'/%3E%3Ccircle cx='222' cy='68' r='2.3' fill='%23FFFFFF' fill-opacity='0.76'/%3E%3Ccircle cx='16' cy='112' r='3.6' fill='%23FFFFFF' fill-opacity='0.8'/%3E%3Ccircle cx='42' cy='132' r='1.9' fill='%23FFFFFF' fill-opacity='0.72'/%3E%3Ccircle cx='68' cy='114' r='4.2' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='94' cy='136' r='2.5' fill='%23FFFFFF' fill-opacity='0.76'/%3E%3Ccircle cx='118' cy='118' r='1.6' fill='%23FFFFFF' fill-opacity='0.7'/%3E%3Ccircle cx='142' cy='138' r='4.1' fill='%23FFFFFF' fill-opacity='0.82'/%3E%3Ccircle cx='166' cy='112' r='2.7' fill='%23FFFFFF' fill-opacity='0.78'/%3E%3Ccircle cx='190' cy='132' r='1.8' fill='%23FFFFFF' fill-opacity='0.72'/%3E%3Ccircle cx='214' cy='116' r='3.8' fill='%23FFFFFF' fill-opacity='0.8'/%3E%3Ccircle cx='234' cy='138' r='2.2' fill='%23FFFFFF' fill-opacity='0.74'/%3E%3C/svg%3E");
-      background-size: 240px 160px;
+      background-color: rgba(226, 212, 192, 0.96);
+    }
+    /* 頂部互動下雪畫布（精準裁剪在頂部封面與車縫線範圍內） */
+    #header-weather-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+    /* 富士山雪人圖示互動手感（禁止手機長按跳出儲存圖片選單） */
+    .fuji-toy-btn {
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-touch-callout: none;
+      touch-action: manipulation;
+      cursor: pointer;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    }
+    @keyframes fujiPop {
+      0% { transform: scale(1); }
+      35% { transform: scale(0.88) rotate(-4deg); }
+      75% { transform: scale(1.08) rotate(3deg); }
+      100% { transform: scale(1) rotate(0deg); }
+    }
+    @keyframes fujiShake {
+      0%, 100% { transform: scale(1.05) rotate(-2.5deg) translateX(-1px); }
+      50% { transform: scale(1.07) rotate(2.5deg) translateX(1px); }
+    }
+    .fuji-pop {
+      animation: fujiPop 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    .fuji-charging {
+      animation: fujiShake 0.14s ease-in-out infinite;
+      box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.75), 0 6px 14px rgba(92, 73, 56, 0.16);
     }
     /* 頂部與下方內容區交界車縫線裝飾 */
     .header-stitch-divider {
@@ -83,6 +124,44 @@
       background-size: 24px 12px;
       pointer-events: none;
       z-index: 6;
+    }
+    /* 頂部富士山雪人互動天氣球畫布與拉環控制 */
+    #top-header-bar {
+      transition: min-height 0.48s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.35s ease;
+    }
+    #top-header-bar.weather-globe-expanded {
+      min-height: 100dvh;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding-bottom: max(1.25rem, env(safe-area-inset-bottom));
+    }
+    #weather-globe-canvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 2;
+    }
+    #fuji-snowman-trigger {
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.2s ease;
+    }
+    #fuji-snowman-trigger:active,
+    #fuji-snowman-trigger.is-charging {
+      transform: scale(0.93);
+    }
+    #weather-expand-btn {
+      touch-action: manipulation;
+      -webkit-user-select: none;
+      user-select: none;
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease, box-shadow 0.2s ease;
+    }
+    #top-header-bar.weather-globe-expanded #weather-expand-btn {
+      bottom: 10px;
     }
     /* 頂部底緣露營風暖黃燈串裝訂列（橫線完全固定，僅燈泡以懸掛點為支點微晃） */
     .header-spiral-binding {
@@ -134,69 +213,189 @@
     @keyframes bulbSwingJump {
       0% { transform: rotate(0deg); }
       18% { transform: rotate(18deg); }
-      42% { transform: rotate(-17deg); }
-      66% { transform: rotate(9.5deg); }
-      84% { transform: rotate(-4.5deg); }
+      40% { transform: rotate(-13deg); }
+      62% { transform: rotate(8deg); }
+      82% { transform: rotate(-3.5deg); }
       100% { transform: rotate(0deg); }
-    }
-    .bulb-swing-next .bulb-pendulum {
-      animation: bulbSwingNext 1.05s cubic-bezier(0.25, 0.46, 0.45, 0.94) var(--d, 0ms) both;
-    }
-    .bulb-swing-prev .bulb-pendulum {
-      animation: bulbSwingPrev 1.05s cubic-bezier(0.25, 0.46, 0.45, 0.94) var(--d, 0ms) both;
-    }
-    .bulb-swing-jump .bulb-pendulum {
-      animation: bulbSwingJump 1.1s cubic-bezier(0.25, 0.46, 0.45, 0.94) var(--d, 0ms) both;
-    }
-    /* 隱藏水平捲軸但保留滑動功能 */
-    .no-scrollbar::-webkit-scrollbar {
-      display: none;
-    }
-    .no-scrollbar {
-      -ms-overflow-style: none;
-      scrollbar-width: none;
-    }
-    /* 紙膠帶裝飾條 */
-    .washi-tape {
-      position: relative;
-    }
-    .washi-tape::before {
-      content: '';
-      position: absolute;
-      top: -9px;
-      left: 50%;
-      transform: translateX(-50%) rotate(-1.5deg);
-      width: 76px;
-      height: 18px;
-      background-color: rgba(200, 109, 81, 0.35);
-      border-left: 2px dashed rgba(255, 255, 255, 0.5);
-      border-right: 2px dashed rgba(255, 255, 255, 0.5);
-      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
-      pointer-events: none;
-    }
-    .washi-tape-green::before {
-      background-color: rgba(107, 142, 120, 0.38);
-      transform: translateX(-50%) rotate(1.2deg);
-    }
-    .washi-tape-yellow::before {
-      background-color: rgba(212, 154, 66, 0.38);
-      transform: translateX(-50%) rotate(-1deg);
-    }
-    /* 卡片進場微動畫 */
-    @keyframes fadeSlideUp {
-      from { opacity: 0; transform: translateY(8px); }
-      to { opacity: 1; transform: translateY(0); }
-    }
-    .animate-card {
-      animation: fadeSlideUp 0.25s ease-out forwards;
-    }
-    /* iPhone 底部安全區間距（原生 App 全螢幕模式不擋住底部小白條） */
-    .pb-safe {
-      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
     /* iPhone 頂部安全區滿版延伸（覆蓋瀏海／動態島狀態列背景） */
     .pt-safe-header {
       padding-top: env(safe-area-inset-top);
+    }
+    /* 頂部互動天氣球展開全螢幕過渡與拉環樣式 */
+    #notebook-header {
+      height: auto;
+      touch-action: manipulation;
+    }
+    /* ==================== 暗色系靜謐冬夜深藍手帳主題（多層次景深＋暖金冷暖撞色） ==================== */
+    body.dark-theme {
+      /* 第 1 層：最外層桌面背景（極深墨藍） */
+      background-color: #070D17;
+      color: #EDF3FC;
+    }
+    body.dark-theme .notebook-bg {
+      /* 第 2 層：手帳方眼紙底色（深海軍藍＋細緻銀藍方眼線） */
+      background-color: #0F1A2C;
+      background-image:
+        linear-gradient(to right, rgba(130, 172, 230, 0.09) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(130, 172, 230, 0.09) 1px, transparent 1px);
+    }
+    body.dark-theme .header-snow-bg {
+      /* 頂部天氣球封面：星夜靛藍微漸層，與下方方眼紙拉開層次 */
+      background: linear-gradient(180deg, rgba(28, 48, 80, 0.98) 0%, rgba(20, 36, 62, 0.96) 100%);
+    }
+    /* 第 3 層：浮起的主卡片（霧面青灰藍＋頂部微高光邊線＋深邃立體陰影） */
+    body.dark-theme .bg-white,
+    body.dark-theme .bg-white\/90,
+    body.dark-theme .bg-white\/85 {
+      background-color: #1E3252 !important;
+      box-shadow: 0 6px 18px rgba(4, 9, 18, 0.42), inset 0 1px 0 rgba(186, 214, 255, 0.12) !important;
+    }
+    /* 未選中的日期膠帶卡片（略深於主卡片以區分選中狀態） */
+    body.dark-theme #date-selector-wrapper button.bg-white\/90 {
+      background-color: #162640 !important;
+      box-shadow: none !important;
+    }
+    /* 隨手備註便利貼：夜幕靛紫藍底＋暖琥珀金邊框 */
+    body.dark-theme .bg-\[\#FFFDF7\] {
+      background-color: #1B2C4A !important;
+      border-color: rgba(244, 162, 97, 0.38) !important;
+      box-shadow: 0 6px 18px rgba(4, 9, 18, 0.4), inset 0 1px 0 rgba(244, 162, 97, 0.15) !important;
+    }
+    /* 第 4 層：卡片內嵌子區塊／時間膠囊／輸入框（下凹沉穩岩板藍） */
+    body.dark-theme .bg-paper {
+      background-color: #132138 !important;
+    }
+    body.dark-theme .bg-paperDark {
+      background-color: #263E63 !important;
+    }
+    /* 暖琥珀橘金冷暖撞色強調（選中日期、Day 標籤、時間軸圓點、主要按鈕） */
+    body.dark-theme .bg-terracotta {
+      background-color: #D97243 !important;
+      box-shadow: 0 4px 12px rgba(217, 114, 67, 0.35) !important;
+    }
+    body.dark-theme .border-terracotta {
+      border-color: #E8885A !important;
+    }
+    body.dark-theme .text-terracotta {
+      color: #F4A261 !important;
+    }
+    body.dark-theme .bg-terracottaLight,
+    body.dark-theme .bg-terracottaLight\/60 {
+      background-color: rgba(244, 162, 97, 0.18) !important;
+    }
+    /* 雪松青綠點綴（住宿卡片與進度條） */
+    body.dark-theme .bg-sage {
+      background-color: #3D998E !important;
+    }
+    body.dark-theme .bg-sageLight,
+    body.dark-theme .bg-sageLight\/80 {
+      background-color: rgba(61, 153, 142, 0.22) !important;
+    }
+    body.dark-theme .text-sage {
+      color: #74D8CC !important;
+    }
+    /* 類別膠囊在深藍卡片上的清晰對比 */
+    body.dark-theme .bg-skySlateLight {
+      background-color: rgba(96, 165, 250, 0.2) !important;
+    }
+    body.dark-theme .text-skySlate {
+      color: #8CC2FF !important;
+    }
+    body.dark-theme .bg-mustardLight,
+    body.dark-theme .bg-mustardLight\/50 {
+      background-color: rgba(245, 184, 65, 0.18) !important;
+    }
+    body.dark-theme .text-mustard {
+      color: #F6C458 !important;
+    }
+    body.dark-theme .text-ink {
+      color: #F1F6FE !important;
+    }
+    body.dark-theme .text-inkLight {
+      color: #9EB5D4 !important;
+    }
+    body.dark-theme .border-\[\#EAE1D5\],
+    body.dark-theme .border-\[\#DFD5C7\],
+    body.dark-theme .border-\[\#E5DCD0\],
+    body.dark-theme .border-\[\#EAE0D3\],
+    body.dark-theme .border-\[\#EADBC2\],
+    body.dark-theme .border-\[\#E6D7BE\],
+    body.dark-theme .border-\[\#EED3CA\],
+    body.dark-theme .border-\[\#E2D8CA\],
+    body.dark-theme .border-\[\#E6DDD0\] {
+      border-color: #2D466E !important;
+    }
+    body.dark-theme .header-stitch-pull-btn {
+      background: #1E3252;
+      border-color: #46689E;
+      color: #D2E2F8;
+      box-shadow: 0 3px 10px rgba(4, 9, 18, 0.5);
+    }
+    body.dark-theme #notebook-header.weather-globe-expanded .header-stitch-pull-btn {
+      background: rgba(30, 50, 82, 0.96);
+    }
+    body.dark-theme #bottom-nav-bar {
+      background-color: rgba(12, 22, 38, 0.94) !important;
+      border-top-color: #294166 !important;
+      box-shadow: 0 -4px 16px rgba(4, 9, 18, 0.45);
+    }
+    body.dark-theme .ring-\[\#FAF6F0\] {
+      --tw-ring-color: #0F1A2C !important;
+    }
+    body.dark-theme #timeline-container::before {
+      background-color: #2D466E !important;
+    }
+    #notebook-header.weather-globe-expanded {
+      height: 100dvh;
+      height: 100vh;
+      padding-bottom: calc(46px + env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      z-index: 50;
+    }
+    .header-stitch-pull-btn {
+      position: absolute;
+      left: 50%;
+      bottom: -11px;
+      transform: translateX(-50%);
+      width: 36px;
+      height: 22px;
+      border-radius: 9999px;
+      background: #FAF6F0;
+      border: 1.5px solid #C8B59E;
+      box-shadow: 0 2px 6px rgba(92, 73, 56, 0.16);
+      color: #7D6B5D;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      z-index: 25;
+      transition: transform 0.25s ease, background-color 0.2s ease, bottom 0.35s ease;
+    }
+    .header-stitch-pull-btn:active {
+      transform: translateX(-50%) scale(0.92);
+    }
+    #notebook-header.weather-globe-expanded .header-stitch-divider {
+      bottom: calc(36px + env(safe-area-inset-bottom));
+    }
+    #notebook-header.weather-globe-expanded .header-stitch-pull-btn {
+      bottom: calc(27px + env(safe-area-inset-bottom));
+      width: 40px;
+      height: 24px;
+      background: rgba(250, 246, 240, 0.96);
+    }
+    #bottom-nav-bar {
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+    }
+    body.globe-fullscreen-open {
+      overflow: hidden;
+    }
+    body.globe-fullscreen-open #bottom-nav-bar {
+      transform: translateY(130%);
+      opacity: 0;
+      pointer-events: none;
     }
   </style>
 </head>
@@ -205,15 +404,18 @@
   <!-- 手機版核心容器（桌面版置中顯示如同一本隨身手帳） -->
   <div class="w-full max-w-[480px] min-h-screen notebook-bg shadow-2xl relative flex flex-col sm:border-x sm:border-[#DFD5C7]">
     
-    <!-- 頂部手帳封面標題欄 -->
-    <header class="sticky top-0 z-30 header-snow-bg backdrop-blur-md px-4 pt-safe-header pb-2.5">
+    <!-- 頂部手帳封面標題欄（兼互動天氣球舞台，限定車縫線以上範圍） -->
+    <header id="notebook-header" class="sticky top-0 z-30 header-snow-bg backdrop-blur-md px-4 pt-safe-header pb-2.5 select-none">
+      <!-- 互動飄落小物專用畫布（嚴格限制於車縫線以上） -->
+      <canvas id="weather-globe-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-[2]"></canvas>
+
       <!-- 頂部露營風暖黃燈串（橫線固定、燈泡支點黏在橫線上可獨立微晃） -->
-      <div class="header-spiral-binding" id="header-string-lights" aria-hidden="true">
+      <div class="header-spiral-binding relative z-[4]" id="header-string-lights" aria-hidden="true">
         <div class="header-spiral-wire"></div>
         <div class="header-spiral-bulbs-track" id="header-bulbs-track"></div>
       </div>
 
-      <div class="flex items-center justify-between gap-2 pt-1">
+      <div class="flex items-center justify-between gap-2 pt-1 relative z-[4]">
         <div class="flex items-center gap-3 min-w-0 flex-1">
           <!-- 放大後的最左側圓角 App 小圖示（無白邊、無傾斜） -->
           <img src="icon-v2.png" alt="傅游之家 2027"
@@ -229,18 +431,37 @@
             </h1>
           </div>
         </div>
-        <span class="bg-paperDark border border-[#DFD5C7] text-inkLight text-[11px] sm:text-xs font-medium px-2 py-1 rounded-full flex-shrink-0 whitespace-nowrap">
-          1/30 ➔ 2/10
-        </span>
+        <div class="flex items-center gap-1.5 flex-shrink-0">
+          <!-- 日／夜間深藍風格切換按鈕 -->
+          <button type="button" id="theme-toggle-btn" aria-label="切換深藍色系風格" title="切換日／夜深藍手帳風格"
+            class="w-7 h-7 rounded-full bg-paperDark border border-[#DFD5C7] text-inkLight hover:text-terracotta flex items-center justify-center shadow-xs active:scale-90 transition cursor-pointer">
+            <svg id="theme-moon-svg" class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
+            </svg>
+            <svg id="theme-sun-svg" class="w-3.5 h-3.5 hidden text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4" fill="currentColor"/>
+              <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>
+            </svg>
+          </button>
+          <span class="bg-paperDark border border-[#DFD5C7] text-inkLight text-[11px] sm:text-xs font-medium px-2 py-1 rounded-full whitespace-nowrap">
+            1/30 ➔ 2/10
+          </span>
+        </div>
       </div>
 
       <!-- 分頁 1 專屬：12 天橫向日期膠帶選擇器 -->
-      <div id="date-selector-wrapper" class="mt-3.5 -mx-4 px-4 overflow-x-auto no-scrollbar flex gap-2.5 pb-2">
+      <div id="date-selector-wrapper" class="mt-3.5 -mx-4 px-4 overflow-x-auto no-scrollbar flex gap-2.5 pb-2 relative z-[4]">
         <!-- 由 JS 動態生成 12 天日期標籤 -->
       </div>
 
       <!-- 頂部與下方內容區交界車縫線 -->
       <div class="header-stitch-divider" aria-hidden="true"></div>
+
+      <!-- 車縫線正中央向下／向上全螢幕拉環按鈕 -->
+      <button type="button" id="header-globe-toggle-btn" aria-label="展開或收合互動天氣球"
+        class="header-stitch-pull-btn">
+        <i id="header-globe-toggle-icon" class="fa-solid fa-chevron-down text-[11px] transition-transform duration-300"></i>
+      </button>
     </header>
 
     <!-- 主要內容滾動區 -->
@@ -499,20 +720,20 @@
       </div>
     </div>
 
-    <!-- 底部固定導航列（手帳分頁索引） -->
-    <nav class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3 pt-2 pb-safe z-40">
+    <!-- 底部固定導航列（手帳 3 分頁索引） -->
+    <nav id="bottom-nav-bar" class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3 pt-2 pb-safe z-40">
       <div class="grid grid-cols-3 gap-2">
         <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn active flex flex-col items-center justify-center py-1.5 rounded-xl bg-terracotta text-white transition">
           <i class="fa-solid fa-book-open text-base mb-0.5"></i>
-          <span class="text-xs font-bold">每日行程</span>
+          <span class="text-[11px] font-bold">每日行程</span>
         </button>
         <button onclick="switchTab('checklist')" id="nav-checklist" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-inkLight hover:bg-paperDark transition">
           <i class="fa-solid fa-list-check text-base mb-0.5"></i>
-          <span class="text-xs font-medium">行前清單</span>
+          <span class="text-[11px] font-medium">行前清單</span>
         </button>
         <button onclick="switchTab('tools')" id="nav-tools" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-inkLight hover:bg-paperDark transition">
           <i class="fa-solid fa-suitcase text-base mb-0.5"></i>
-          <span class="text-xs font-medium">旅遊工具</span>
+          <span class="text-[11px] font-medium">旅遊工具</span>
         </button>
       </div>
     </nav>
@@ -1042,7 +1263,9 @@
 
     // ==================== 初始化與渲染邏輯 ====================
     function initApp() {
+      initThemeToggle();
       initStringLights();
+      initWeatherGlobe();
       renderDateSelector();
       initDayMemoBox();
       renderDayContent(0);
@@ -1051,225 +1274,791 @@
       renderExpenses();
     }
 
-    // 初始化頂部露營燈泡 SVG（每顆燈泡 transform-origin 精準鎖定在橫線接點上）
+    // ==================== 日／夜間深藍色系風格切換 ====================
+    function initThemeToggle() {
+      const btn = document.getElementById('theme-toggle-btn');
+      const moonSvg = document.getElementById('theme-moon-svg');
+      const sunSvg = document.getElementById('theme-sun-svg');
+      const themeMeta = document.querySelector('meta[name="theme-color"]');
+
+      const applyTheme = (isDark) => {
+        document.body.classList.toggle('dark-theme', isDark);
+        if (moonSvg && sunSvg) {
+          moonSvg.classList.toggle('hidden', isDark);
+          sunSvg.classList.toggle('hidden', !isDark);
+        }
+        if (themeMeta) {
+          themeMeta.setAttribute('content', isDark ? '#142238' : '#EFE6D8');
+        }
+      };
+
+      const savedDark = localStorage.getItem('jp2027_dark_theme') === 'true';
+      applyTheme(savedDark);
+
+      if (btn) {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const nextDark = !document.body.classList.contains('dark-theme');
+          localStorage.setItem('jp2027_dark_theme', String(nextDark));
+          applyTheme(nextDark);
+        });
+      }
+    }
+
+    // ==================== 頂部露營風暖黃燈串裝訂列 ====================
     function initStringLights() {
       const track = document.getElementById('header-bulbs-track');
       if (!track) return;
 
-      const bulbs = [
-        { x: 26, yTop: 2.0, yMid: 6.0, yBulb: 11.2, yGlow: 10.8, fill: '#FFD966', alt: '#FFFDF5', dur: '3.8s', begin: '0s', delay: 0 },
-        { x: 68, yTop: 5.2, yMid: 9.0, yBulb: 14.2, yGlow: 13.8, fill: '#FFDC73', alt: '#FFFFFF', dur: '4.4s', begin: '0.9s', delay: 35 },
-        { x: 116, yTop: 3.0, yMid: 6.8, yBulb: 12.0, yGlow: 11.6, fill: '#FFD65C', alt: '#FFFDF5', dur: '4.0s', begin: '1.7s', delay: 70 },
-        { x: 158, yTop: 2.4, yMid: 6.2, yBulb: 11.4, yGlow: 11.0, fill: '#FFE07D', alt: '#FFFFFF', dur: '4.6s', begin: '0.4s', delay: 105 },
-        { x: 206, yTop: 4.9, yMid: 8.7, yBulb: 14.0, yGlow: 13.6, fill: '#FFD75E', alt: '#FFFDF5', dur: '3.9s', begin: '1.3s', delay: 140 },
-        { x: 252, yTop: 5.0, yMid: 8.8, yBulb: 14.1, yGlow: 13.7, fill: '#FFDE78', alt: '#FFFFFF', dur: '4.5s', begin: '2.1s', delay: 175 },
-        { x: 298, yTop: 2.2, yMid: 6.0, yBulb: 11.2, yGlow: 10.8, fill: '#FFD861', alt: '#FFFDF5', dur: '4.1s', begin: '0.6s', delay: 210 },
-        { x: 336, yTop: 3.0, yMid: 6.8, yBulb: 12.0, yGlow: 11.6, fill: '#FFDC73', alt: '#FFFFFF', dur: '4.3s', begin: '1.5s', delay: 245 }
+      const bulbPositions = [
+        { x: 24, y: 2.8 },
+        { x: 64, y: 5.3 },
+        { x: 108, y: 3.4 },
+        { x: 152, y: 2.3 },
+        { x: 196, y: 4.9 },
+        { x: 242, y: 5.4 },
+        { x: 288, y: 2.6 },
+        { x: 332, y: 3.0 }
       ];
 
-      const buildUnitSvg = (unitIdx) => {
-        const gradId = `bulbGlowUnit${unitIdx}`;
-        const bulbsSvg = bulbs.map((b, i) => `
-          <g class="bulb-pendulum" style="transform-box: view-box; transform-origin: ${b.x}px ${b.yTop}px; --d: ${b.delay + unitIdx * 120}ms;">
-            <circle cx="${b.x}" cy="${b.yGlow}" r="9.8" fill="url(#${gradId})"/>
-            <line x1="${b.x}" y1="${b.yTop}" x2="${b.x}" y2="${b.yMid}" stroke="#7D6B5D" stroke-width="1.15" stroke-linecap="round"/>
-            <rect x="${(b.x - 1.8).toFixed(1)}" y="${(b.yMid - 0.6).toFixed(1)}" width="3.6" height="2.0" rx="0.6" fill="#6A584A"/>
-            <circle cx="${b.x}" cy="${b.yBulb}" r="3.9" fill="${b.fill}" stroke="#B87D28" stroke-width="0.9">
-              <animate attributeName="fill" values="${b.fill};${b.alt};${b.fill}" dur="${b.dur}" begin="${b.begin}" repeatCount="indefinite"/>
-            </circle>
-          </g>
-        `).join('');
+      const buildBulbSvg = () => `
+        <svg viewBox="0 0 360 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          ${bulbPositions.map((b, idx) => `
+            <g class="header-bulb-group" style="transform-origin: ${b.x}px ${b.y}px; animation-delay: ${idx * 45}ms;">
+              <line x1="${b.x}" y1="${b.y}" x2="${b.x}" y2="${b.y + 3.2}" stroke="#8C7662" stroke-width="1.1" />
+              <rect x="${b.x - 2}" y="${b.y + 2.8}" width="4" height="2.4" rx="0.8" fill="#6E5A49" />
+              <circle cx="${b.x}" cy="${b.y + 8.6}" r="5.5" fill="#F6C85F" fill-opacity="0.26" />
+              <circle cx="${b.x}" cy="${b.y + 8.6}" r="3.4" fill="#FFF3C4" stroke="#E0A83B" stroke-width="0.95" />
+            </g>
+          `).join('')}
+        </svg>
+      `;
 
-        return `
-          <svg xmlns="http://www.w3.org/2000/svg" width="360" height="24" viewBox="0 0 360 24">
-            <defs>
-              <radialGradient id="${gradId}" cx="50%" cy="50%" r="50%">
-                <stop offset="0%" stop-color="#FFF5C0" stop-opacity="0.96">
-                  <animate attributeName="stop-color" values="#FFF5C0;#FFFFFF;#FFF5C0" dur="4.2s" repeatCount="indefinite"/>
-                </stop>
-                <stop offset="55%" stop-color="#F7C252" stop-opacity="0.46">
-                  <animate attributeName="stop-color" values="#F7C252;#FFFDF5;#F7C252" dur="4.2s" repeatCount="indefinite"/>
-                  <animate attributeName="stop-opacity" values="0.42;0.75;0.42" dur="4.2s" repeatCount="indefinite"/>
-                </stop>
-                <stop offset="100%" stop-color="#F7C252" stop-opacity="0"/>
-              </radialGradient>
-            </defs>
-            ${bulbsSvg}
-          </svg>
-        `;
-      };
-
-      // 生成兩組無縫銜接的 360px 燈泡單元，完整覆蓋最大 480px 容器寬度
-      track.innerHTML = buildUnitSvg(0) + buildUnitSvg(1);
+      track.innerHTML = buildBulbSvg() + buildBulbSvg();
     }
 
-    // 觸發燈泡以橫線接點為支點的左右微晃動畫（橫線本身完全不動）
-    function triggerBulbSwing(moveMode) {
-      const lightsEl = document.getElementById('header-string-lights');
-      if (!lightsEl || moveMode === 'initial') return;
-      lightsEl.classList.remove('bulb-swing-next', 'bulb-swing-prev', 'bulb-swing-jump');
-      void lightsEl.offsetWidth;
-      if (moveMode === 'next') {
-        lightsEl.classList.add('bulb-swing-next');
-      } else if (moveMode === 'prev') {
-        lightsEl.classList.add('bulb-swing-prev');
-      } else {
-        lightsEl.classList.add('bulb-swing-jump');
-      }
+    function triggerBulbSwing(mode = 'next') {
+      const groups = document.querySelectorAll('.header-bulb-group');
+      const animName = mode === 'prev' ? 'bulbSwingPrev' : mode === 'jump' ? 'bulbSwingJump' : 'bulbSwingNext';
+      groups.forEach((g, idx) => {
+        g.style.animation = 'none';
+        void g.offsetWidth;
+        g.style.animation = `${animName} 1.15s cubic-bezier(0.25, 0.46, 0.45, 0.94) ${(idx % 8) * 35}ms`;
+      });
     }
 
-    // 初始化每日獨立備案筆記框與自動儲存監聽
+    // ==================== 每日備案與隨手備註自動儲存 ====================
     function initDayMemoBox() {
-      const memoInput = document.getElementById('day-memo-input');
-      const memoStatus = document.getElementById('day-memo-status');
-      if (!memoInput) return;
+      const input = document.getElementById('day-memo-input');
+      const status = document.getElementById('day-memo-status');
+      if (!input) return;
 
-      memoInput.addEventListener('input', () => {
-        const dayKey = `day_${itineraryData[currentDayIndex].day}`;
-        dayMemos[dayKey] = memoInput.value;
+      input.addEventListener('input', () => {
+        const dayNum = itineraryData[currentDayIndex].day;
+        dayMemos[`day_${dayNum}`] = input.value;
         localStorage.setItem('jp2027_day_memos', JSON.stringify(dayMemos));
 
-        // 顯示「已自動儲存」柔和提示
-        memoStatus.classList.remove('opacity-0');
-        clearTimeout(memoSaveTimer);
-        memoSaveTimer = setTimeout(() => {
-          memoStatus.classList.add('opacity-0');
-        }, 1800);
+        if (status) {
+          status.style.opacity = '1';
+          clearTimeout(memoSaveTimer);
+          memoSaveTimer = setTimeout(() => {
+            status.style.opacity = '0';
+          }, 1400);
+        }
       });
     }
 
-    // 分頁切換
+    // ==================== 底部 3 分頁切換控制 ====================
     function switchTab(tabName) {
       const tabs = ['itinerary', 'checklist', 'tools'];
-      tabs.forEach(t => {
-        document.getElementById(`tab-${t}`).classList.add('hidden');
-        const btn = document.getElementById(`nav-${t}`);
-        btn.classList.remove('bg-terracotta', 'text-white', 'active');
-        btn.classList.add('text-inkLight');
+      tabs.forEach((t) => {
+        const sec = document.getElementById(`tab-${t}`);
+        const nav = document.getElementById(`nav-${t}`);
+        if (sec) sec.classList.toggle('hidden', t !== tabName);
+        if (nav) {
+          if (t === tabName) {
+            nav.classList.add('active', 'bg-terracotta', 'text-white');
+            nav.classList.remove('text-inkLight', 'hover:bg-paperDark');
+          } else {
+            nav.classList.remove('active', 'bg-terracotta', 'text-white');
+            nav.classList.add('text-inkLight', 'hover:bg-paperDark');
+          }
+        }
       });
 
-      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
-      const activeBtn = document.getElementById(`nav-${tabName}`);
-      activeBtn.classList.remove('text-inkLight');
-      activeBtn.classList.add('bg-terracotta', 'text-white', 'active');
-
-      // 只有「每日行程」分頁顯示橫向日期膠帶
-      const dateBar = document.getElementById('date-selector-wrapper');
-      if (tabName === 'itinerary') {
-        dateBar.classList.remove('hidden');
-      } else {
-        dateBar.classList.add('hidden');
+      const dateWrapper = document.getElementById('date-selector-wrapper');
+      if (dateWrapper) {
+        dateWrapper.classList.toggle('hidden', tabName !== 'itinerary');
       }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
-    // 渲染橫向 12 天日期膠帶選擇器
+    // ==================== 互動天氣球（限定車縫線以上範圍） ====================
+    function initWeatherGlobe() {
+      const header = document.getElementById('notebook-header');
+      const canvas = document.getElementById('weather-globe-canvas');
+      const toggleBtn = document.getElementById('header-globe-toggle-btn');
+      const toggleIcon = document.getElementById('header-globe-toggle-icon');
+      if (!header || !canvas) return;
+
+      const ctx = canvas.getContext('2d');
+      // 1 & 2: 不顯示小物名稱；單點依序切換：雪(預設) -> 蝴蝶 -> 金幣 -> 櫻花 -> 大便
+      const modes = ['snow', 'butterfly', 'coin', 'sakura', 'poop'];
+      let modeIndex = 0;
+      let isExpanded = false;
+
+      // 預先繪製離屏快取金幣貼圖（暖金光澤＋立體滾邊＋日圓 ¥ 浮雕，維持絲滑 60fps）
+      const coinSprite = document.createElement('canvas');
+      coinSprite.width = 64;
+      coinSprite.height = 64;
+      const cCtx = coinSprite.getContext('2d');
+      cCtx.save();
+      cCtx.translate(32, 32);
+
+      // 金幣外圈金屬漸層
+      const coinGrad = cCtx.createLinearGradient(-22, -22, 22, 22);
+      coinGrad.addColorStop(0, '#FFF1A8');
+      coinGrad.addColorStop(0.45, '#F5C242');
+      coinGrad.addColorStop(1, '#C98A18');
+      cCtx.fillStyle = coinGrad;
+      cCtx.strokeStyle = '#9A630C';
+      cCtx.lineWidth = 2.2;
+      cCtx.beginPath();
+      cCtx.arc(0, 0, 22, 0, Math.PI * 2);
+      cCtx.fill();
+      cCtx.stroke();
+
+      // 金幣內圈壓邊線
+      cCtx.strokeStyle = '#FFF6C7';
+      cCtx.lineWidth = 1.4;
+      cCtx.beginPath();
+      cCtx.arc(0, 0, 17, 0, Math.PI * 2);
+      cCtx.stroke();
+
+      // 中央日圓 ¥ 浮雕符號
+      cCtx.fillStyle = '#9A630C';
+      cCtx.font = 'bold 21px "Noto Sans TC", sans-serif';
+      cCtx.textAlign = 'center';
+      cCtx.textBaseline = 'middle';
+      cCtx.fillText('¥', 0, 1.5);
+
+      // 左上角斜向亮面反光
+      cCtx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+      cCtx.beginPath();
+      cCtx.ellipse(-8, -9, 6.5, 3, -Math.PI / 4, 0, Math.PI * 2);
+      cCtx.fill();
+      cCtx.restore();
+
+      // 預先繪製 3 種粉嫩漸層的櫻花花瓣離屏快取貼圖（帶櫻花特有花瓣尖端V型缺口）
+      const sakuraPalettes = [
+        { fill: '#FAD4DF', edge: '#E69FB5', vein: '#F0B6C8' }, // 淡櫻粉
+        { fill: '#F7B9CC', edge: '#DC85A0', vein: '#EA99B2' }, // 柔粉櫻
+        { fill: '#FCE5EC', edge: '#E8AFC1', vein: '#F4C6D5' }  // 初雪櫻
+      ];
+      const sakuraSprites = sakuraPalettes.map((pal) => {
+        const sp = document.createElement('canvas');
+        sp.width = 64;
+        sp.height = 64;
+        const sCtx = sp.getContext('2d');
+        sCtx.save();
+        sCtx.translate(32, 32);
+
+        sCtx.fillStyle = pal.fill;
+        sCtx.strokeStyle = pal.edge;
+        sCtx.lineWidth = 1.6;
+        sCtx.lineJoin = 'round';
+
+        // 櫻花花瓣心形水滴輪廓（頂端帶經典 V 型小缺口）
+        sCtx.beginPath();
+        sCtx.moveTo(0, 18); // 花瓣基部尖端
+        sCtx.bezierCurveTo(-16, 8, -18, -10, -7, -17);
+        sCtx.lineTo(0, -11); // 櫻花花瓣經典小缺口
+        sCtx.lineTo(7, -17);
+        sCtx.bezierCurveTo(18, -10, 16, 8, 0, 18);
+        sCtx.closePath();
+        sCtx.fill();
+        sCtx.stroke();
+
+        // 花瓣中央細微脈絡
+        sCtx.strokeStyle = pal.vein;
+        sCtx.lineWidth = 1.2;
+        sCtx.beginPath();
+        sCtx.moveTo(0, 14);
+        sCtx.quadraticCurveTo(-1, 2, 0, -7);
+        sCtx.stroke();
+
+        sCtx.restore();
+        return sp;
+      });
+
+      // 預先繪製 3 種配色的精緻蝴蝶離屏快取貼圖（解決線條糊成一團並維持絲滑 60fps）
+      const butterflyPalettes = [
+        { upper: '#F2A365', lower: '#F7C59F', border: '#5A3E2B', dot: '#FFF9F0' }, // 暖橘鳳蝶
+        { upper: '#E8B84B', lower: '#F6DC8C', border: '#5A431E', dot: '#FFFDF7' }, // 金黃粉蝶
+        { upper: '#7BA7C2', lower: '#B4D2E4', border: '#385263', dot: '#FFFFFF' }  // 晴空藍蝶
+      ];
+      const butterflySprites = butterflyPalettes.map((pal) => {
+        const sp = document.createElement('canvas');
+        sp.width = 96;
+        sp.height = 84;
+        const bCtx = sp.getContext('2d');
+        bCtx.save();
+        bCtx.translate(48, 44);
+
+        // 繪製左右對稱蝶翼的共用函式
+        const drawWingSide = (dir) => {
+          bCtx.save();
+          bCtx.scale(dir, 1);
+
+          // 上翅（寬大優雅的貝茲曲線弧度）
+          bCtx.fillStyle = pal.upper;
+          bCtx.strokeStyle = pal.border;
+          bCtx.lineWidth = 2.4;
+          bCtx.lineJoin = 'round';
+          bCtx.beginPath();
+          bCtx.moveTo(2, -4);
+          bCtx.bezierCurveTo(16, -28, 42, -30, 40, -10);
+          bCtx.bezierCurveTo(39, 1, 24, 5, 3, 2);
+          bCtx.closePath();
+          bCtx.fill();
+          bCtx.stroke();
+
+          // 下翅（圓潤水滴弧形）
+          bCtx.fillStyle = pal.lower;
+          bCtx.beginPath();
+          bCtx.moveTo(2, 2);
+          bCtx.bezierCurveTo(22, 2, 34, 14, 26, 26);
+          bCtx.bezierCurveTo(19, 34, 6, 26, 2, 10);
+          bCtx.closePath();
+          bCtx.fill();
+          bCtx.stroke();
+
+          // 翅脈紋理與亮點裝飾
+          bCtx.strokeStyle = pal.border;
+          bCtx.globalAlpha = 0.35;
+          bCtx.lineWidth = 1.3;
+          bCtx.beginPath();
+          bCtx.moveTo(5, -3);
+          bCtx.quadraticCurveTo(20, -14, 32, -14);
+          bCtx.moveTo(5, 5);
+          bCtx.quadraticCurveTo(16, 12, 22, 20);
+          bCtx.stroke();
+          bCtx.globalAlpha = 0.9;
+
+          bCtx.fillStyle = pal.dot;
+          bCtx.beginPath();
+          bCtx.arc(28, -14, 2.5, 0, Math.PI * 2);
+          bCtx.arc(19, 16, 2, 0, Math.PI * 2);
+          bCtx.fill();
+
+          bCtx.restore();
+        };
+
+        drawWingSide(-1);
+        drawWingSide(1);
+
+        // 中央蝶身與頭部
+        bCtx.fillStyle = '#4A3525';
+        bCtx.beginPath();
+        bCtx.ellipse(0, 2, 2.8, 13, 0, 0, Math.PI * 2);
+        bCtx.fill();
+        bCtx.beginPath();
+        bCtx.arc(0, -12, 3.2, 0, Math.PI * 2);
+        bCtx.fill();
+
+        // 雙觸角
+        bCtx.strokeStyle = '#4A3525';
+        bCtx.lineWidth = 1.7;
+        bCtx.lineCap = 'round';
+        bCtx.beginPath();
+        bCtx.moveTo(-1, -14);
+        bCtx.quadraticCurveTo(-8, -26, -13, -24);
+        bCtx.moveTo(1, -14);
+        bCtx.quadraticCurveTo(8, -26, 13, -24);
+        bCtx.stroke();
+
+        bCtx.restore();
+        return sp;
+      });
+
+      // 預先繪製離屏快取大便貼圖（解決每幀渲染 Emoji 卡頓問題，達成絲滑 60fps）
+      const poopSprite = document.createElement('canvas');
+      poopSprite.width = 64;
+      poopSprite.height = 64;
+      const pCtx = poopSprite.getContext('2d');
+      pCtx.save();
+      pCtx.translate(32, 34);
+      const tiers = [
+        { y: 12, w: 22, h: 10 },
+        { y: 3, w: 16, h: 9 },
+        { y: -6, w: 10, h: 8 }
+      ];
+      tiers.forEach((t) => {
+        pCtx.fillStyle = '#8B5A2B';
+        pCtx.strokeStyle = '#5C3A18';
+        pCtx.lineWidth = 2;
+        pCtx.beginPath();
+        pCtx.ellipse(0, t.y, t.w, t.h, 0, 0, Math.PI * 2);
+        pCtx.fill();
+        pCtx.stroke();
+      });
+      // 尖端
+      pCtx.fillStyle = '#8B5A2B';
+      pCtx.beginPath();
+      pCtx.moveTo(-4, -12);
+      pCtx.quadraticCurveTo(2, -23, 7, -17);
+      pCtx.quadraticCurveTo(3, -13, 5, -11);
+      pCtx.closePath();
+      pCtx.fill();
+      pCtx.stroke();
+      // 呆萌小眼睛
+      pCtx.fillStyle = '#FFFFFF';
+      pCtx.beginPath();
+      pCtx.arc(-5, 3, 3.2, 0, Math.PI * 2);
+      pCtx.arc(5, 3, 3.2, 0, Math.PI * 2);
+      pCtx.fill();
+      pCtx.fillStyle = '#3B2818';
+      pCtx.beginPath();
+      pCtx.arc(-4.5, 3, 1.6, 0, Math.PI * 2);
+      pCtx.arc(5.5, 3, 1.6, 0, Math.PI * 2);
+      pCtx.fill();
+      pCtx.restore();
+
+      let particles = [];
+      let burstParticles = [];
+      let isHolding = false;
+      let holdStartTime = 0;
+      let chargeLevel = 0; // 0 ~ 1
+      let tapTimer = null;
+      let lastTapTime = 0;
+      let pointerDownPos = null;
+      let pointerDownTime = 0;
+      let gyroPermissionRequested = false;
+
+      // 陀螺儀與手機揮動速度向量
+      let tiltWindX = 0;
+      let tiltWindY = 0;
+      let shakeBoost = 0;
+
+      function resizeCanvas() {
+        const rect = header.getBoundingClientRect();
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        canvas.width = Math.max(1, Math.floor(rect.width * dpr));
+        canvas.height = Math.max(1, Math.floor(rect.height * dpr));
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      const resizeObserver = new ResizeObserver(() => resizeCanvas());
+      resizeObserver.observe(header);
+      resizeCanvas();
+
+      function createParticle(spawnTop = true) {
+        const w = header.clientWidth || 380;
+        const h = header.clientHeight || 160;
+        const mode = modes[modeIndex];
+        const baseSize = mode === 'snow'
+          ? 2.4 + Math.random() * 3.8
+          : mode === 'butterfly'
+            ? 14 + Math.random() * 6
+            : 12 + Math.random() * 8;
+
+        return {
+          x: Math.random() * (w + 40) - 20,
+          y: spawnTop ? -14 - Math.random() * 40 : Math.random() * h,
+          vx: (Math.random() - 0.5) * 0.45,
+          vy: mode === 'butterfly' ? 0.28 + Math.random() * 0.38 : 0.36 + Math.random() * 0.52,
+          size: baseSize,
+          phase: Math.random() * Math.PI * 2,
+          flapPhase: Math.random() * Math.PI * 2,
+          rot: (Math.random() - 0.5) * 0.5,
+          rotSpeed: (Math.random() - 0.5) * 0.02,
+          alpha: 0.78 + Math.random() * 0.22,
+          colorIdx: Math.floor(Math.random() * 3)
+        };
+      }
+
+      function seedInitialParticles() {
+        const count = isExpanded ? 52 : 24;
+        particles = [];
+        for (let i = 0; i < count; i++) {
+          particles.push(createParticle(false));
+        }
+      }
+
+      // 4. 點兩下小物亂數爆炸不見
+      function explodeAllParticles() {
+        particles.forEach((p) => {
+          const pieces = 4;
+          for (let i = 0; i < pieces; i++) {
+            const angle = Math.random() * Math.PI * 2;
+            const speed = 2.8 + Math.random() * 6.5;
+            burstParticles.push({
+              x: p.x,
+              y: p.y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 1.2,
+              size: Math.max(2, p.size * (0.35 + Math.random() * 0.3)),
+              life: 1.0,
+              decay: 0.035 + Math.random() * 0.03,
+              mode: modes[modeIndex]
+            });
+          }
+        });
+        particles = [];
+      }
+
+      // 6. iPhone 陀螺儀（手機轉動傾斜）與加速度計（揮動甩動）感應
+      function enableMotionSensors() {
+        if (gyroPermissionRequested) return;
+        gyroPermissionRequested = true;
+
+        const attachListeners = () => {
+          window.addEventListener('deviceorientation', (e) => {
+            if (typeof e.gamma === 'number') {
+              tiltWindX = Math.max(-7.5, Math.min(7.5, (e.gamma / 45) * 7.5));
+            }
+            if (typeof e.beta === 'number') {
+              const offsetBeta = e.beta - 45;
+              tiltWindY = Math.max(-2.5, Math.min(5.5, (offsetBeta / 45) * 4.5));
+            }
+          }, { passive: true });
+
+          window.addEventListener('devicemotion', (e) => {
+            const acc = e.acceleration || e.accelerationIncludingGravity;
+            if (!acc) return;
+            const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+            const delta = e.acceleration ? mag : Math.abs(mag - 9.8);
+            if (delta > 3.2) {
+              shakeBoost = Math.min(3.5, shakeBoost + delta * 0.14);
+              if (typeof acc.x === 'number') {
+                tiltWindX = Math.max(-9, Math.min(9, tiltWindX + acc.x * 0.35));
+              }
+            }
+          }, { passive: true });
+        };
+
+        if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+          DeviceOrientationEvent.requestPermission().then((res) => {
+            if (res === 'granted') attachListeners();
+          }).catch(() => {});
+        } else {
+          attachListeners();
+        }
+
+        if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+          DeviceMotionEvent.requestPermission().catch(() => {});
+        }
+      }
+
+      function drawParticle(p) {
+        const mode = modes[modeIndex];
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.globalAlpha = p.alpha;
+
+        if (mode === 'snow') {
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(0, 0, p.size, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (mode === 'butterfly') {
+          const sprite = butterflySprites[p.colorIdx || 0];
+          // 模擬真實蝴蝶雙翅開合拍動（水平縮放 + 隨拍翅輕微上下浮動）
+          const wingBeat = Math.sin(p.flapPhase || p.phase * 4);
+          const scaleX = 0.32 + Math.abs(wingBeat) * 0.68;
+          const bobY = -wingBeat * 2.2;
+          const drawW = p.size * 2.1;
+          const drawH = p.size * 1.85;
+
+          ctx.translate(0, bobY);
+          ctx.rotate(Math.sin(p.phase) * 0.32 + p.rot * 0.35);
+          ctx.scale(scaleX, 1);
+          ctx.drawImage(sprite, -drawW / 2, -drawH / 2, drawW, drawH);
+        } else if (mode === 'coin') {
+          // 模擬金幣在空中旋轉閃爍的 3D 翻面效果（水平縮放＋金色厚度邊緣）
+          const spin = Math.cos(p.phase * 1.8 + p.rot * 2);
+          const scaleX = Math.max(0.18, Math.abs(spin));
+          const drawSize = p.size * 1.55;
+          ctx.rotate(Math.sin(p.phase) * 0.25);
+          ctx.scale(scaleX, 1);
+          ctx.drawImage(coinSprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        } else if (mode === 'sakura') {
+          const sprite = sakuraSprites[p.colorIdx || 0];
+          // 模擬花瓣在空中 3D 翻轉與左右飄蕩的櫻吹雪舞姿
+          const tumble = Math.sin(p.phase * 1.4);
+          const scaleY = 0.45 + Math.abs(tumble) * 0.55;
+          const drawSize = p.size * 1.65;
+          ctx.rotate(p.rot + Math.sin(p.phase) * 0.65);
+          ctx.scale(1, scaleY);
+          ctx.drawImage(sprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        } else if (mode === 'poop') {
+          ctx.rotate(p.rot * 0.6);
+          const drawSize = p.size * 1.9;
+          ctx.drawImage(poopSprite, -drawSize / 2, -drawSize / 2, drawSize, drawSize);
+        }
+
+        ctx.restore();
+      }
+
+      function animateWeatherGlobe() {
+        const w = header.clientWidth || 380;
+        const h = header.clientHeight || 160;
+        ctx.clearRect(0, 0, w, h);
+
+        if (isHolding) {
+          const heldSec = (performance.now() - holdStartTime) / 1000;
+          chargeLevel = Math.min(1, heldSec / 1.4);
+        } else {
+          chargeLevel = Math.max(0, chargeLevel - 0.018);
+        }
+
+        shakeBoost = Math.max(0, shakeBoost - 0.04);
+
+        const baseTarget = isExpanded ? 58 : 24;
+        const targetCount = Math.round(baseTarget + chargeLevel * (isExpanded ? 110 : 52));
+        const speedMultiplier = 1 + chargeLevel * 5.2 + shakeBoost * 1.8;
+        const swayMultiplier = 1 + chargeLevel * 1.4 + shakeBoost;
+
+        if (particles.length < targetCount) {
+          const spawnBatch = isHolding ? 3 : 1;
+          for (let i = 0; i < spawnBatch && particles.length < targetCount; i++) {
+            particles.push(createParticle(true));
+          }
+        }
+
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.phase += 0.022 * swayMultiplier;
+          p.flapPhase = (p.flapPhase || 0) + 0.14 * speedMultiplier;
+          p.rot += p.rotSpeed * speedMultiplier;
+
+          const swayX = Math.sin(p.phase) * 0.65 * swayMultiplier;
+          p.x += (p.vx + swayX + tiltWindX * 0.55) * (1 + chargeLevel * 0.6);
+          p.y += Math.max(0.16, (p.vy + tiltWindY * 0.45) * speedMultiplier);
+
+          if (p.x < -30) p.x = w + 25;
+          if (p.x > w + 30) p.x = -25;
+
+          if (p.y > h + 24) {
+            if (particles.length > targetCount) {
+              particles.splice(i, 1);
+            } else {
+              Object.assign(p, createParticle(true));
+            }
+          } else {
+            drawParticle(p);
+          }
+        }
+
+        for (let i = burstParticles.length - 1; i >= 0; i--) {
+          const b = burstParticles[i];
+          b.x += b.vx;
+          b.y += b.vy;
+          b.vy += 0.14;
+          b.life -= b.decay;
+          if (b.life <= 0) {
+            burstParticles.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = Math.max(0, b.life);
+          if (b.mode === 'poop') {
+            const drawSize = b.size * 1.6;
+            ctx.drawImage(poopSprite, b.x - drawSize / 2, b.y - drawSize / 2, drawSize, drawSize);
+          } else {
+            ctx.fillStyle = b.mode === 'butterfly' ? '#F3B49B' : b.mode === 'coin' ? '#F5C242' : b.mode === 'sakura' ? '#F7B9CC' : '#FFFFFF';
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, b.size, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
+
+        requestAnimationFrame(animateWeatherGlobe);
+      }
+
+      if (toggleBtn) {
+        toggleBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          enableMotionSensors();
+          isExpanded = !isExpanded;
+          header.classList.toggle('weather-globe-expanded', isExpanded);
+          document.body.classList.toggle('globe-fullscreen-open', isExpanded);
+          if (toggleIcon) {
+            toggleIcon.style.transform = isExpanded ? 'rotate(180deg)' : 'rotate(0deg)';
+          }
+          resizeCanvas();
+          if (isExpanded) {
+            for (let i = 0; i < 28; i++) {
+              particles.push(createParticle(false));
+            }
+          } else {
+            // 收合回原始頂部高度時，立刻將多餘粒子裁切並重新分配至頂部範圍，避免縫線上方出現橫向殘影或空隙
+            particles = particles.slice(0, 24).map(() => createParticle(false));
+            burstParticles = [];
+          }
+        });
+      }
+
+      let holdTimeout = null;
+      header.addEventListener('pointerdown', (e) => {
+        if (e.target.closest('#header-globe-toggle-btn') || e.target.closest('#date-selector-wrapper') || e.target.closest('#theme-toggle-btn')) return;
+        enableMotionSensors();
+        pointerDownPos = { x: e.clientX, y: e.clientY };
+        pointerDownTime = performance.now();
+
+        holdTimeout = setTimeout(() => {
+          isHolding = true;
+          holdStartTime = performance.now();
+        }, 230);
+      });
+
+      const endPointer = (e) => {
+        clearTimeout(holdTimeout);
+        const wasHolding = isHolding;
+        isHolding = false;
+
+        if (!pointerDownPos) return;
+        const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+        const duration = performance.now() - pointerDownTime;
+        pointerDownPos = null;
+
+        if (wasHolding || dist > 14 || duration > 350) return;
+
+        const now = performance.now();
+        if (now - lastTapTime < 280) {
+          clearTimeout(tapTimer);
+          lastTapTime = 0;
+          explodeAllParticles();
+        } else {
+          lastTapTime = now;
+          tapTimer = setTimeout(() => {
+            modeIndex = (modeIndex + 1) % modes.length;
+            particles = particles.map(() => createParticle(false));
+          }, 260);
+        }
+      };
+
+      header.addEventListener('pointerup', endPointer);
+      header.addEventListener('pointercancel', () => {
+        clearTimeout(holdTimeout);
+        isHolding = false;
+        pointerDownPos = null;
+      });
+
+      seedInitialParticles();
+      animateWeatherGlobe();
+    }
+
+    // 渲染頂部 12 天橫向日期選擇膠帶
     function renderDateSelector() {
-      const wrapper = document.getElementById('date-selector-wrapper');
-      wrapper.innerHTML = itineraryData.map((item, idx) => {
-        const isActive = idx === currentDayIndex;
+      const container = document.getElementById('date-selector-wrapper');
+      if (!container) return;
+      container.innerHTML = itineraryData.map((item, index) => {
+        const isActive = index === currentDayIndex;
         return `
-          <button onclick="selectDay(${idx})" id="day-pill-${idx}"
-            class="flex-shrink-0 px-4 py-2 rounded-2xl border transition-all duration-200 flex flex-col items-center min-w-[86px] ${
+          <button onclick="selectDay(${index})" id="day-tab-${index}"
+            class="flex-shrink-0 flex flex-col items-center justify-center px-3.5 py-2 rounded-2xl border transition-all duration-200 ${
               isActive 
-                ? 'bg-terracotta text-white border-terracotta shadow-sm scale-105' 
-                : 'bg-white/85 text-ink border-[#E2D8CA] hover:bg-paperDark'
+                ? 'bg-terracotta text-white border-terracotta shadow-md scale-[1.03]' 
+                : 'bg-white/90 text-ink border-[#DFD5C7] hover:bg-paperDark'
             }">
-            <span class="text-sm font-bold leading-tight whitespace-nowrap ${isActive ? 'text-white' : 'text-ink'}">${item.date} <span class="text-xs font-normal opacity-90">(${item.weekday})</span></span>
-            <span class="text-base font-normal leading-tight mt-1 whitespace-nowrap ${isActive ? 'text-white/95' : 'text-inkLight'}">${item.shortTag}</span>
+            <span class="text-[11px] font-bold tracking-tight ${isActive ? 'text-white' : 'text-ink'}">
+              ${item.date} <span class="font-normal opacity-80">(${item.weekday})</span>
+            </span>
+            <span class="text-xs font-medium mt-0.5 ${isActive ? 'text-white/95' : 'text-inkLight'}">
+              ${item.shortTag}
+            </span>
           </button>
         `;
       }).join('');
     }
 
-    function selectDay(idx) {
-      const prevIdx = currentDayIndex;
-      let moveMode = 'initial';
-      if (idx > prevIdx) {
-        moveMode = Math.abs(idx - prevIdx) === 1 ? 'next' : 'jump';
-      } else if (idx < prevIdx) {
-        moveMode = Math.abs(idx - prevIdx) === 1 ? 'prev' : 'jump';
+    // 切換選定日期並自動將標籤置中
+    function selectDay(index) {
+      if (index !== currentDayIndex) {
+        const swingMode = Math.abs(index - currentDayIndex) > 1 ? 'jump' : (index > currentDayIndex ? 'next' : 'prev');
+        triggerBulbSwing(swingMode);
       }
-
-      currentDayIndex = idx;
+      currentDayIndex = index;
       renderDateSelector();
-      triggerBulbSwing(moveMode);
-      renderDayContent(idx);
-      const pill = document.getElementById(`day-pill-${idx}`);
-      if (pill) {
-        pill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      renderDayContent(index);
+
+      const activeBtn = document.getElementById(`day-tab-${index}`);
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
       }
     }
 
-    // 渲染指定天數的總覽卡片與時間軸行程
-    function renderDayContent(idx) {
-      const data = itineraryData[idx];
-      const weather = hotelWeatherMap[idx];
+    // 渲染當日總覽與時間軸
+    function renderDayContent(index) {
+      const data = itineraryData[index];
       const headerCard = document.getElementById('day-header-card');
+      const timelineContainer = document.getElementById('timeline-container');
       const hotelMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.hotelMap)}`;
+      const weatherInfo = hotelWeatherMap[index] || hotelWeatherMap[0];
 
       headerCard.innerHTML = `
-        <div class="animate-card">
-          <div class="flex items-start justify-between gap-2.5">
-            <!-- 左側：Day 標籤與行程主標題 -->
-            <div class="min-w-0 flex-1">
-              <span class="inline-block bg-terracottaLight text-terracotta text-xs font-bold px-2.5 py-0.5 rounded-full">
+        <div class="flex items-start justify-between gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 mb-1.5">
+              <span class="bg-terracottaLight text-terracotta text-xs font-bold px-2.5 py-0.5 rounded-full">
                 Day ${data.day} • 2027/${data.date} (週${data.weekday})
               </span>
-              <h2 class="font-serif text-lg font-bold text-ink mt-1.5 leading-snug">
-                ${data.title}
-              </h2>
             </div>
-
-            <!-- 右側：清爽無框天氣狀態可點擊預報超連結 -->
-            <a href="${weather.url}" target="_blank" rel="noopener noreferrer"
-              title="點擊查看 ${weather.city} 當地天氣預報"
-              class="flex-shrink-0 flex flex-col items-center justify-center px-1.5 pt-0.5 text-center group active:scale-95 transition">
-              <span class="text-4xl leading-none select-none group-hover:scale-110 transition-transform">${weather.icon}</span>
-              <div class="text-xs font-bold text-ink mt-1.5 whitespace-nowrap group-hover:text-terracotta transition-colors">
-                ${weather.city} ${weather.temp} <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-inkLight/80 group-hover:text-terracotta"></i>
-              </div>
-            </a>
+            <h2 class="font-serif text-lg font-bold text-ink leading-snug">
+              ${data.title}
+            </h2>
           </div>
 
-          <div class="mt-3 pt-2.5 border-t border-dashed border-[#E6DDD0] flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 min-w-0">
-              <span class="w-7 h-7 rounded-full bg-sageLight text-sage flex-shrink-0 flex items-center justify-center text-xs">
-                <i class="fa-solid fa-bed"></i>
-              </span>
-              <div class="truncate">
-                <div class="text-[10px] text-inkLight">今晚住宿</div>
-                <div class="text-xs font-bold text-ink truncate">${data.hotel}</div>
-              </div>
+          <!-- 右上角極簡無框天氣資訊（點擊開啟當地十日天氣預報網站） -->
+          <a href="${weatherInfo.url}" target="_blank" rel="noopener noreferrer"
+            title="點擊查看 ${weatherInfo.city} 當地即時天氣預報"
+            class="flex-shrink-0 flex flex-col items-center justify-center pt-0.5 pl-1 active:scale-95 transition">
+            <span class="text-[28px] leading-none mb-1 drop-shadow-xs">${weatherInfo.icon}</span>
+            <div class="flex items-center gap-0.5 text-[11px] font-bold text-ink whitespace-nowrap">
+              <span>${weatherInfo.city}</span>
+              <span class="text-skySlate font-extrabold">${weatherInfo.temp}</span>
+              <i class="fa-solid fa-arrow-up-right-from-square text-[8px] text-inkLight/70 ml-0.5"></i>
             </div>
-            <a href="${hotelMapUrl}" target="_blank" rel="noopener noreferrer"
-              class="flex-shrink-0 bg-sageLight hover:bg-sage text-sage hover:text-white text-xs font-bold px-2.5 py-1.5 rounded-xl transition flex items-center gap-1">
-              <i class="fa-solid fa-location-dot"></i> 飯店地圖
-            </a>
+          </a>
+        </div>
+        
+        <div class="mt-3 pt-2.5 border-t border-dashed border-[#E5DCD0] flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 text-xs text-inkLight min-w-0">
+            <span class="w-6 h-6 rounded-full bg-sageLight text-sage flex items-center justify-center flex-shrink-0">
+              <i class="fa-solid fa-bed"></i>
+            </span>
+            <div class="truncate">
+              <span class="text-[10px] block text-inkLight/80">今晚住宿</span>
+              <span class="font-bold text-ink truncate">${data.hotel}</span>
+            </div>
           </div>
+          <a href="${hotelMapUrl}" target="_blank" rel="noopener noreferrer"
+            class="flex-shrink-0 bg-sageLight hover:bg-[#D5E3DA] text-sage text-xs font-bold px-3 py-1.5 rounded-xl flex items-center gap-1 transition active:scale-95">
+            <i class="fa-solid fa-location-dot"></i> 飯店地圖
+          </a>
         </div>
       `;
 
-      const timeline = document.getElementById('timeline-container');
-      timeline.innerHTML = data.events.map((ev, i) => {
-        const style = categoryStyles[ev.category] || { bg: 'bg-paperDark', text: 'text-inkLight', icon: 'fa-circle-dot' };
+      timelineContainer.innerHTML = data.events.map((ev) => {
+        const style = categoryStyles[ev.category] || categoryStyles['景點探索'];
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.mapQuery)}`;
 
         return `
-          <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] animate-card" style="animation-delay: ${Math.min(i * 0.045, 0.22)}s">
-            <!-- 時間軸左側圓點 -->
-            <span class="absolute -left-[19px] top-5 w-3 h-3 rounded-full bg-terracotta border-2 border-[#FAF6F0] shadow-xs"></span>
+          <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] transition hover:border-[#D7C9B8]">
+            <!-- 時間軸小圓點 -->
+            <span class="absolute -left-[15px] top-5 w-2.5 h-2.5 rounded-full bg-terracotta ring-4 ring-[#FAF6F0]"></span>
             
             <div class="flex items-center justify-between gap-2 mb-2">
-              <span class="text-sm font-mono font-bold text-ink bg-paperDark px-3 py-1 rounded-xl border border-[#E5DCD0]">
-                <i class="fa-regular fa-clock text-terracotta mr-1.5"></i>${ev.time}
+              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-ink bg-paperDark px-2.5 py-1 rounded-lg">
+                <i class="fa-regular fa-clock text-terracotta"></i> ${ev.time}
               </span>
-              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${style.bg} ${style.text} flex items-center gap-1">
-                <i class="fa-solid ${style.icon}"></i>${ev.category}
+              <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${style.bg} ${style.text}">
+                <i class="fa-solid ${style.icon}"></i> ${ev.category}
               </span>
             </div>
 
-            <h3 class="font-bold text-lg text-ink leading-snug mb-1.5">
+            <h3 class="font-bold text-base text-ink leading-snug mb-1.5">
               ${ev.title}
             </h3>
             <p class="text-[15px] text-inkLight leading-relaxed mb-3">
@@ -1278,121 +2067,119 @@
 
             <div class="flex justify-end">
               <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
-                class="inline-flex items-center gap-1.5 bg-paper hover:bg-terracottaLight text-ink hover:text-terracotta border border-[#DFD5C7] hover:border-terracotta/40 text-xs font-bold px-3 py-1.5 rounded-xl transition">
+                class="inline-flex items-center gap-1.5 bg-paper hover:bg-terracottaLight text-ink hover:text-terracotta border border-[#DFD5C7] hover:border-terracotta/30 text-xs font-bold px-3 py-1.5 rounded-xl transition active:scale-95">
                 <i class="fa-solid fa-map-location-dot text-terracotta"></i>
-                <span>開啟 Google Maps</span>
+                開啟 Google Maps
               </a>
             </div>
           </div>
         `;
       }).join('');
 
-      // 同步載入該日期的專屬備案文字
+      // 同步載入該日專屬備案與隨手筆記
       const memoTitle = document.getElementById('day-memo-title');
       const memoInput = document.getElementById('day-memo-input');
-      if (memoTitle && memoInput) {
-        memoTitle.textContent = `Day ${data.day} (${data.date}) 備案與隨手記`;
+      if (memoTitle) {
+        memoTitle.textContent = `Day ${data.day} (${data.date}) 備案與隨手備註`;
+      }
+      if (memoInput) {
         memoInput.value = dayMemos[`day_${data.day}`] || '';
       }
     }
 
-    // ==================== 行前清單互動邏輯 ====================
-    function saveChecklist() {
-      localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
-      renderChecklist();
+    // ==================== 行前清單邏輯 ====================
+    function renderChecklist() {
+      const container = document.getElementById('checklist-categories-container');
+      const categories = [...new Set(checklistItems.map(item => item.category))];
+
+      container.innerHTML = categories.map(cat => {
+        const items = checklistItems.filter(i => i.category === cat);
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
+            <h3 class="font-serif font-bold text-sm text-ink mb-3 pb-1.5 border-b border-dashed border-[#E5DCD0] flex items-center justify-between">
+              <span>${cat}</span>
+              <span class="text-xs font-sans font-normal text-inkLight">${items.filter(i => i.checked).length}/${items.length}</span>
+            </h3>
+            <div class="space-y-2">
+              ${items.map(item => `
+                <label class="flex items-center justify-between gap-2.5 p-2 rounded-xl hover:bg-paper cursor-pointer transition select-none">
+                  <div class="flex items-center gap-3 min-w-0">
+                    <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleChecklistItem('${item.id}')"
+                      class="w-5 h-5 rounded-md accent-[#6B8E78] cursor-pointer flex-shrink-0">
+                    <span class="text-sm leading-snug ${item.checked ? 'line-through text-inkLight/60' : 'text-ink'}">
+                      ${item.text}
+                    </span>
+                  </div>
+                  ${item.custom ? `
+                    <button type="button" onclick="deleteChecklistItem('${item.id}')" class="text-inkLight/50 hover:text-terracotta px-1.5 py-1 text-xs">
+                      <i class="fa-solid fa-xmark"></i>
+                    </button>
+                  ` : ''}
+                </label>
+              `).join('')}
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      updateChecklistProgress();
     }
 
     function toggleChecklistItem(id) {
       checklistItems = checklistItems.map(item => 
         item.id === id ? { ...item, checked: !item.checked } : item
       );
-      saveChecklist();
+      saveAndRenderChecklist();
     }
 
     function deleteChecklistItem(id) {
       checklistItems = checklistItems.filter(item => item.id !== id);
-      saveChecklist();
+      saveAndRenderChecklist();
     }
 
-    document.getElementById('add-checklist-form').addEventListener('submit', (e) => {
+    document.getElementById('add-checklist-form').addEventListener('submit', function(e) {
       e.preventDefault();
       const input = document.getElementById('new-checklist-input');
       const text = input.value.trim();
       if (!text) return;
-      checklistItems.unshift({
+
+      checklistItems.push({
         id: 'custom_' + Date.now(),
-        category: '自訂補充清單',
+        category: '自訂補充項目',
         text: text,
         checked: false,
         custom: true
       });
       input.value = '';
-      saveChecklist();
+      saveAndRenderChecklist();
     });
 
-    function renderChecklist() {
-      const container = document.getElementById('checklist-categories-container');
+    function saveAndRenderChecklist() {
+      localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
+      renderChecklist();
+    }
+
+    function updateChecklistProgress() {
       const total = checklistItems.length;
       const done = checklistItems.filter(i => i.checked).length;
       const pct = total === 0 ? 0 : Math.round((done / total) * 100);
-
       document.getElementById('checklist-progress-text').textContent = `${done} / ${total} (${pct}%)`;
       document.getElementById('checklist-progress-bar').style.width = `${pct}%`;
-
-      const categories = [...new Set(checklistItems.map(i => i.category))];
-      
-      container.innerHTML = categories.map(cat => {
-        const items = checklistItems.filter(i => i.category === cat);
-        return `
-          <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
-            <h3 class="font-serif font-bold text-sm text-ink mb-2.5 pb-1.5 border-b border-dashed border-[#E5DCD0] flex items-center justify-between">
-              <span><i class="fa-solid fa-bookmark text-terracotta mr-1.5 text-xs"></i>${cat}</span>
-              <span class="text-xs font-sans font-normal text-inkLight">${items.filter(i=>i.checked).length}/${items.length}</span>
-            </h3>
-            <ul class="space-y-2">
-              ${items.map(item => `
-                <li class="flex items-center justify-between gap-2 p-2 rounded-xl transition ${item.checked ? 'bg-paper/60' : 'hover:bg-paper'}">
-                  <label class="flex items-center gap-3 flex-1 cursor-pointer select-none">
-                    <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleChecklistItem('${item.id}')"
-                      class="w-5 h-5 rounded-md accent-sage cursor-pointer">
-                    <span class="text-sm ${item.checked ? 'line-through text-[#A69688]' : 'text-ink'}">${item.text}</span>
-                  </label>
-                  ${item.custom ? `
-                    <button onclick="deleteChecklistItem('${item.id}')" class="text-xs text-inkLight hover:text-terracotta px-1.5 py-1">
-                      <i class="fa-solid fa-trash-can"></i>
-                    </button>
-                  ` : ''}
-                </li>
-              `).join('')}
-            </ul>
-          </div>
-        `;
-      }).join('');
     }
 
     function resetChecklistConfirm() {
-      const modal = document.getElementById('custom-modal');
-      modal.classList.remove('hidden');
-      modal.classList.add('flex');
-
-      document.getElementById('modal-cancel').onclick = () => {
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-      };
-      document.getElementById('modal-confirm').onclick = () => {
+      showModal('確定要將所有行前清單恢復為未勾選狀態嗎？', () => {
         checklistItems = checklistItems.map(i => ({ ...i, checked: false }));
-        saveChecklist();
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-      };
+        saveAndRenderChecklist();
+      });
     }
 
-    // ==================== 旅遊工具：匯率與記帳邏輯 ====================
+    // ==================== 匯率換算與記帳小本本邏輯 ====================
     function initCurrencyConverter() {
       const jpyInput = document.getElementById('jpy-input');
       const rateInput = document.getElementById('exchange-rate');
 
-      const updateConversion = () => {
+      const calculate = () => {
         const jpy = parseFloat(jpyInput.value) || 0;
         const rate = parseFloat(rateInput.value) || 0.215;
         const twd = Math.round(jpy * rate);
@@ -1400,8 +2187,8 @@
         renderExpenses();
       };
 
-      jpyInput.addEventListener('input', updateConversion);
-      rateInput.addEventListener('input', updateConversion);
+      jpyInput.addEventListener('input', calculate);
+      rateInput.addEventListener('input', calculate);
     }
 
     function setQuickJpy(amount) {
@@ -1410,7 +2197,7 @@
       jpyInput.dispatchEvent(new Event('input'));
     }
 
-    document.getElementById('expense-form').addEventListener('submit', (e) => {
+    document.getElementById('expense-form').addEventListener('submit', function(e) {
       e.preventDefault();
       const nameInput = document.getElementById('expense-name');
       const amountInput = document.getElementById('expense-amount');
@@ -1427,7 +2214,7 @@
     });
 
     function deleteExpense(id) {
-      expenses = expenses.filter(ex => ex.id !== id);
+      expenses = expenses.filter(item => item.id !== id);
       localStorage.setItem('jp2027_expenses', JSON.stringify(expenses));
       renderExpenses();
     }
@@ -1435,35 +2222,60 @@
     function renderExpenses() {
       const list = document.getElementById('expense-list');
       const rate = parseFloat(document.getElementById('exchange-rate')?.value) || 0.215;
-      const totalJpy = expenses.reduce((sum, item) => sum + item.jpy, 0);
-      const totalTwd = Math.round(totalJpy * rate);
-
-      document.getElementById('expense-total-jpy').textContent = totalJpy.toLocaleString();
-      document.getElementById('expense-total-twd').textContent = totalTwd.toLocaleString();
+      let totalJpy = 0;
 
       if (expenses.length === 0) {
-        list.innerHTML = `<li class="py-4 text-center text-xs text-inkLight">尚未紀錄任何花費，開始記下戰利品吧！</li>`;
-        return;
+        list.innerHTML = `<li class="py-4 text-center text-xs text-inkLight">目前還沒有記帳紀錄，快記下第一筆戰利品吧！</li>`;
+      } else {
+        list.innerHTML = expenses.map(item => {
+          totalJpy += item.jpy;
+          const twd = Math.round(item.jpy * rate);
+          return `
+            <li class="py-2.5 flex items-center justify-between gap-2">
+              <span class="text-ink font-medium truncate">${item.name}</span>
+              <div class="flex items-center gap-2.5 flex-shrink-0">
+                <div class="text-right">
+                  <span class="font-bold text-ink">¥${item.jpy.toLocaleString()}</span>
+                  <span class="text-[11px] text-inkLight block">約 $${twd.toLocaleString()}</span>
+                </div>
+                <button onclick="deleteExpense(${item.id})" class="text-inkLight/50 hover:text-terracotta p-1">
+                  <i class="fa-solid fa-trash-can text-xs"></i>
+                </button>
+              </div>
+            </li>
+          `;
+        }).join('');
       }
 
-      list.innerHTML = expenses.map(item => `
-        <li class="py-2.5 flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="font-medium text-ink truncate">${item.name}</div>
-            <div class="text-[11px] text-inkLight">約台幣 $${Math.round(item.jpy * rate).toLocaleString()}</div>
-          </div>
-          <div class="flex items-center gap-2.5 flex-shrink-0">
-            <span class="font-bold text-ink font-mono">¥${item.jpy.toLocaleString()}</span>
-            <button onclick="deleteExpense(${item.id})" class="text-xs text-inkLight hover:text-terracotta p-1">
-              <i class="fa-solid fa-xmark"></i>
-            </button>
-          </div>
-        </li>
-      `).join('');
+      document.getElementById('expense-total-jpy').textContent = totalJpy.toLocaleString();
+      document.getElementById('expense-total-twd').textContent = Math.round(totalJpy * rate).toLocaleString();
+    }
+
+    // ==================== 自訂柔和確認視窗 ====================
+    function showModal(message, onConfirm) {
+      const modal = document.getElementById('custom-modal');
+      const msgEl = document.getElementById('modal-message');
+      const confirmBtn = document.getElementById('modal-confirm');
+      const cancelBtn = document.getElementById('modal-cancel');
+
+      msgEl.textContent = message;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const cleanup = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+
+      confirmBtn.onclick = () => {
+        cleanup();
+        onConfirm();
+      };
+      cancelBtn.onclick = cleanup;
     }
 
     // 啟動應用程式
-    window.addEventListener('DOMContentLoaded', initApp);
+    document.addEventListener('DOMContentLoaded', initApp);
   </script>
 </body>
 </html>
