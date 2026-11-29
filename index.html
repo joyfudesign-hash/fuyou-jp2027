@@ -707,6 +707,251 @@
 
       </section>
 
+      <!-- ==================== TAB 4: 選擇障礙 ==================== -->
+      <section id="tab-choice" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] mt-1">
+          <div class="flex items-center justify-between gap-2 mb-3 pb-2.5 border-b border-dashed border-[#E2D8CA]">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-7 h-7 rounded-full bg-terracottaLight text-terracotta flex items-center justify-center text-sm flex-shrink-0">
+                <i class="fa-solid fa-dice"></i>
+              </span>
+              <div class="min-w-0">
+                <h2 class="font-serif font-bold text-base text-ink truncate">池袋周邊・選擇障礙救星</h2>
+                <p class="text-[11px] text-inkLight truncate">目前定位：東京池袋車站周邊</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 flex-shrink-0">
+              <!-- 無外框立體感 3D 骰子展示圖示（頂面＋左右雙側面三面透視） -->
+              <svg class="w-11 h-11 flex-shrink-0 drop-shadow-sm" viewBox="0 0 48 48" fill="none" aria-label="立體骰子">
+                <!-- 底部柔和投影 -->
+                <ellipse cx="24" cy="43.5" rx="13" ry="2.8" fill="#4A3B32" fill-opacity="0.14"/>
+                <!-- 骰子頂面（奶油亮白） -->
+                <path d="M24 5.5L40 14.5L24 23.5L8 14.5L24 5.5Z" fill="#FFFDF9" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 骰子左側亮面（暖米色） -->
+                <path d="M8 14.5L24 23.5V41.5L8 32.5V14.5Z" fill="#F5EBDD" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 骰子右側陰影面（深奶茶陰影） -->
+                <path d="M40 14.5L24 23.5V41.5L40 32.5V14.5Z" fill="#E3D2BC" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 頂面紅點（1 點） -->
+                <ellipse cx="24" cy="14.5" rx="2.9" ry="1.8" fill="#C86D51"/>
+                <!-- 左側面點數（2 點） -->
+                <ellipse cx="13" cy="22.5" rx="1.7" ry="2.3" transform="rotate(-18 13 22.5)" fill="#4A3B32"/>
+                <ellipse cx="19" cy="33.5" rx="1.7" ry="2.3" transform="rotate(-18 19 33.5)" fill="#4A3B32"/>
+                <!-- 右側面點數（3 點） -->
+                <ellipse cx="35" cy="22.5" rx="1.7" ry="2.3" transform="rotate(18 35 22.5)" fill="#4A3B32"/>
+                <ellipse cx="32" cy="28" rx="1.7" ry="2.3" transform="rotate(18 32 28)" fill="#4A3B32"/>
+                <ellipse cx="29" cy="33.5" rx="1.7" ry="2.3" transform="rotate(18 29 33.5)" fill="#4A3B32"/>
+              </svg>
+              <span class="text-xs font-bold bg-terracotta text-white px-2.5 py-1.5 rounded-full shadow-xs">
+                幫我決定
+              </span>
+            </div>
+          </div>
+
+          <!-- 5 個池袋好吃餐廳展示清單 -->
+          <div class="space-y-2.5">
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">1</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">麵創房 無敵家</div>
+                  <div class="text-xs text-inkLight truncate">濃厚豚骨叉燒拉麵 • 池袋東口經典排隊名店</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.4</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">2</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">敘敘苑 池袋東口站前店</div>
+                  <div class="text-xs text-inkLight truncate">高樓層景觀和牛燒肉 • 午間套餐超高 CP 值</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.5</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">3</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">牛舌炭燒 利久 (Esola 池袋店)</div>
+                  <div class="text-xs text-inkLight truncate">仙台厚切炭烤牛舌定食 • 直通車站超方便</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.3</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">4</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">迴轉壽司 活 美登利 (西武池袋)</div>
+                  <div class="text-xs text-inkLight truncate">超人氣厚切握壽司 • 親子家庭友善座位</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.4</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">5</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">Kitchen ABC 池袋東口店</div>
+                  <div class="text-xs text-inkLight truncate">昭和老牌洋食屋 • 招牌黑咖哩與漢堡排</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.3</span>
+            </div>
+          </div>
+
+          <!-- 區塊下方 5 個分類展示按鈕：好吃、好喝、好逛、好買、好玩 -->
+          <div class="mt-4 pt-3 border-t border-dashed border-[#E2D8CA] grid grid-cols-5 gap-1.5">
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white font-bold text-xs shadow-xs">
+              <i class="fa-solid fa-utensils text-sm mb-1"></i>
+              <span>好吃</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-mug-hot text-sm mb-1"></i>
+              <span>好喝</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-person-walking text-sm mb-1"></i>
+              <span>好逛</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-bag-shopping text-sm mb-1"></i>
+              <span>好買</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-ticket text-sm mb-1"></i>
+              <span>好玩</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 5: 無聊救星 ==================== -->
+      <section id="tab-bored" class="hidden space-y-4">
+        <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] mt-1">
+          <div class="flex items-center justify-between gap-2 mb-3 pb-2.5 border-b border-dashed border-[#E2D8CA]">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-7 h-7 rounded-full bg-skySlateLight text-skySlate flex items-center justify-center text-sm flex-shrink-0">
+                <i class="fa-solid fa-gamepad"></i>
+              </span>
+              <div class="min-w-0">
+                <h2 class="font-serif font-bold text-base text-ink truncate">無聊救星・車程連線小遊戲</h2>
+                <p class="text-[11px] text-inkLight truncate">支援同房／新幹線即時多人連線</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <!-- 精緻立體感手繪遊戲搖桿展示圖示 -->
+              <svg class="w-11 h-11 flex-shrink-0 drop-shadow-sm" viewBox="0 0 48 48" fill="none" aria-label="遊戲搖桿">
+                <ellipse cx="24" cy="41.5" rx="14" ry="2.6" fill="#4A3B32" fill-opacity="0.14"/>
+                <!-- 搖桿線材 -->
+                <path d="M24 14C24 9.5 28 8 32 8" stroke="#7D6B5D" stroke-width="2" stroke-linecap="round"/>
+                <!-- 搖桿機身立體陰影底層 -->
+                <path d="M12 18C8.5 18 6 21.5 5.5 27.5C5 33 7.5 36.5 11 36.5C13.5 36.5 15.5 33.5 18 32H30C32.5 33.5 34.5 36.5 37 36.5C40.5 36.5 43 33 42.5 27.5C42 21.5 39.5 18 36 18H12Z" fill="#DFD2C0" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 搖桿機身上層奶油亮面 -->
+                <path d="M12 16.5C8.5 16.5 6 20 5.5 25.5C5 30.8 7.5 34 11 34C13.5 34 15.5 31.2 18 29.8H30C32.5 31.2 34.5 34 37 34C40.5 34 43 30.8 42.5 25.5C42 20 39.5 16.5 36 16.5H12Z" fill="#FFFDF9" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                <!-- 左側十字方向鍵 -->
+                <path d="M14.5 20.5V26.5M11.5 23.5H17.5" stroke="#5C4938" stroke-width="2.4" stroke-linecap="round"/>
+                <!-- 右側彩色按鈕 -->
+                <circle cx="33.5" cy="21.5" r="1.9" fill="#C86D51"/>
+                <circle cx="36.5" cy="24.5" r="1.9" fill="#D49A42"/>
+                <circle cx="30.5" cy="24.5" r="1.9" fill="#6B8E78"/>
+                <circle cx="33.5" cy="27.5" r="1.9" fill="#5D8299"/>
+              </svg>
+              <span class="text-xs font-bold bg-skySlate text-white px-2.5 py-1.5 rounded-full shadow-xs">
+                開房間
+              </span>
+            </div>
+          </div>
+
+          <!-- 5 款多人連線遊戲展示清單 -->
+          <div class="space-y-2.5">
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-skySlateLight text-skySlate font-bold text-sm flex items-center justify-center flex-shrink-0">1</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">靈魂畫手：你畫我猜</div>
+                  <div class="text-xs text-inkLight truncate">輪流畫出日本旅遊關鍵字 • 全家爆笑搶答</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full flex-shrink-0">2-8 人</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-skySlateLight text-skySlate font-bold text-sm flex items-center justify-center flex-shrink-0">2</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">誰是臥底・家族推理局</div>
+                  <div class="text-xs text-inkLight truncate">每人拿到相似詞彙 • 輪流描述揪出臥底</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full flex-shrink-0">3-8 人</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-skySlateLight text-skySlate font-bold text-sm flex items-center justify-center flex-shrink-0">3</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">斑尾粉雪・極速滑雪大對決</div>
+                  <div class="text-xs text-inkLight truncate">同場閃避雪樹與雪球 • 看誰最先衝下山腳</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full flex-shrink-0">2-6 人</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-skySlateLight text-skySlate font-bold text-sm flex items-center justify-center flex-shrink-0">4</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">貪食蛇・新幹線搶食大作戰</div>
+                  <div class="text-xs text-inkLight truncate">同場連線吃拉麵與壽司 • 圍堵對手誰能稱王</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full flex-shrink-0">2-6 人</span>
+            </div>
+
+            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl bg-skySlateLight text-skySlate font-bold text-sm flex items-center justify-center flex-shrink-0">5</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">小精靈・新宿迷宮追逐戰</div>
+                  <div class="text-xs text-inkLight truncate">多人組隊吃光金幣豆豆 • 躲避雪怪反擊抓人</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full flex-shrink-0">2-4 人</span>
+            </div>
+          </div>
+
+          <!-- 區塊下方 5 個分類展示按鈕：多人、戰鬥、配對、拼圖、耍廢 -->
+          <div class="mt-4 pt-3 border-t border-dashed border-[#E2D8CA] grid grid-cols-5 gap-1.5">
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white font-bold text-xs shadow-xs">
+              <i class="fa-solid fa-users text-sm mb-1"></i>
+              <span>多人</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-fire-flame-curved text-sm mb-1"></i>
+              <span>戰鬥</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-clone text-sm mb-1"></i>
+              <span>配對</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-puzzle-piece text-sm mb-1"></i>
+              <span>拼圖</span>
+            </button>
+            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+              <i class="fa-solid fa-couch text-sm mb-1"></i>
+              <span>耍廢</span>
+            </button>
+          </div>
+        </div>
+      </section>
+
     </main>
 
     <!-- 自訂柔和確認提示彈窗 (取代系統 confirm) -->
@@ -720,20 +965,28 @@
       </div>
     </div>
 
-    <!-- 底部固定導航列（手帳 3 分頁索引） -->
-    <nav id="bottom-nav-bar" class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3 pt-2 pb-safe z-40">
-      <div class="grid grid-cols-3 gap-2">
-        <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn active flex flex-col items-center justify-center py-1.5 rounded-xl bg-terracotta text-white transition">
+    <!-- 底部固定導航列（手帳 5 分頁索引） -->
+    <nav id="bottom-nav-bar" class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-1.5 pt-2 pb-safe z-40">
+      <div class="grid grid-cols-5 gap-1">
+        <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn active flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white transition">
           <i class="fa-solid fa-book-open text-base mb-0.5"></i>
-          <span class="text-[11px] font-bold">每日行程</span>
+          <span class="text-xs font-bold tracking-tight whitespace-nowrap">每日行程</span>
         </button>
-        <button onclick="switchTab('checklist')" id="nav-checklist" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-inkLight hover:bg-paperDark transition">
+        <button onclick="switchTab('checklist')" id="nav-checklist" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-inkLight hover:bg-paperDark transition">
           <i class="fa-solid fa-list-check text-base mb-0.5"></i>
-          <span class="text-[11px] font-medium">行前清單</span>
+          <span class="text-xs font-semibold tracking-tight whitespace-nowrap">行前清單</span>
         </button>
-        <button onclick="switchTab('tools')" id="nav-tools" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-inkLight hover:bg-paperDark transition">
+        <button onclick="switchTab('tools')" id="nav-tools" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-inkLight hover:bg-paperDark transition">
           <i class="fa-solid fa-suitcase text-base mb-0.5"></i>
-          <span class="text-[11px] font-medium">旅遊工具</span>
+          <span class="text-xs font-semibold tracking-tight whitespace-nowrap">旅遊工具</span>
+        </button>
+        <button onclick="switchTab('choice')" id="nav-choice" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-inkLight hover:bg-paperDark transition">
+          <i class="fa-solid fa-dice text-base mb-0.5"></i>
+          <span class="text-xs font-semibold tracking-tight whitespace-nowrap">選擇障礙</span>
+        </button>
+        <button onclick="switchTab('bored')" id="nav-bored" class="nav-btn flex flex-col items-center justify-center py-2 rounded-xl text-inkLight hover:bg-paperDark transition">
+          <i class="fa-solid fa-gamepad text-base mb-0.5"></i>
+          <span class="text-xs font-semibold tracking-tight whitespace-nowrap">無聊救星</span>
         </button>
       </div>
     </nav>
@@ -1368,9 +1621,9 @@
       });
     }
 
-    // ==================== 底部 3 分頁切換控制 ====================
+    // ==================== 底部 5 分頁切換控制 ====================
     function switchTab(tabName) {
-      const tabs = ['itinerary', 'checklist', 'tools'];
+      const tabs = ['itinerary', 'checklist', 'tools', 'choice', 'bored'];
       tabs.forEach((t) => {
         const sec = document.getElementById(`tab-${t}`);
         const nav = document.getElementById(`nav-${t}`);
@@ -2043,6 +2296,138 @@
       timelineContainer.innerHTML = data.events.map((ev) => {
         const style = categoryStyles[ev.category] || categoryStyles['景點探索'];
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.mapQuery)}`;
+        const fuji1CameraIcon = data.day === 8 ? `
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-terracottaLight text-terracotta border border-[#EED3CA]" title="回憶相簿">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+              <circle cx="12" cy="13" r="3.2"/>
+            </svg>
+          </span>
+        ` : '';
+        const fuji1SamplePhotos = (data.day === 8 && ev.time === '10:00 - 12:00') ? `
+          <div class="grid grid-cols-3 gap-2 mb-3">
+            <!-- 照片 1：河口湖逆富士晴空 -->
+            <div class="relative aspect-[4/3] rounded-xl overflow-hidden border border-[#DFD5C7] shadow-xs bg-[#D8E8F5]">
+              <svg viewBox="0 0 160 120" class="w-full h-full object-cover" preserveAspectRatio="xMidYMid slice">
+                <defs>
+                  <linearGradient id="fujiSky1" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#87B8DE"/>
+                    <stop offset="100%" stop-color="#DCEBF7"/>
+                  </linearGradient>
+                  <linearGradient id="fujiLake1" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#6A9EC9"/>
+                    <stop offset="100%" stop-color="#9AC2E3"/>
+                  </linearGradient>
+                </defs>
+                <rect width="160" height="76" fill="url(#fujiSky1)"/>
+                <circle cx="128" cy="24" r="10" fill="#FFFDF7" opacity="0.85"/>
+                <path d="M26 76 L68 32 Q80 28 92 32 L134 76 Z" fill="#4E6E8E"/>
+                <path d="M68 32 Q80 28 92 32 L101 46 L93 43 L86 48 L80 43 L74 48 L67 43 L59 46 Z" fill="#FFFFFF"/>
+                <rect y="76" width="160" height="44" fill="url(#fujiLake1)"/>
+                <path d="M36 76 L70 108 Q80 111 90 108 L124 76 Z" fill="#4E6E8E" opacity="0.32"/>
+                <path d="M55 86 H105 M45 95 H115 M62 103 H98" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/>
+              </svg>
+            </div>
+
+            <!-- 照片 2：夕陽湖畔單車道與富士山 -->
+            <div class="relative aspect-[4/3] rounded-xl overflow-hidden border border-[#DFD5C7] shadow-xs bg-[#F5DFC6]">
+              <svg viewBox="0 0 160 120" class="w-full h-full object-cover" preserveAspectRatio="xMidYMid slice">
+                <defs>
+                  <linearGradient id="fujiSky2" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#E79E78"/>
+                    <stop offset="55%" stop-color="#F6CFA8"/>
+                    <stop offset="100%" stop-color="#FCEAD2"/>
+                  </linearGradient>
+                </defs>
+                <rect width="160" height="82" fill="url(#fujiSky2)"/>
+                <path d="M18 82 L66 34 Q80 30 94 34 L142 82 Z" fill="#5D536B"/>
+                <path d="M66 34 Q80 30 94 34 L104 49 L95 46 L87 51 L80 46 L73 51 L65 46 L56 49 Z" fill="#FFF7EE"/>
+                <rect y="82" width="160" height="22" fill="#7D8FA6"/>
+                <rect y="104" width="160" height="16" fill="#6B8E78"/>
+                <path d="M0 109 H160" stroke="#FAF6F0" stroke-width="1.5" stroke-dasharray="6 4"/>
+              </svg>
+            </div>
+
+            <!-- 照片 3：冬日晴空富士山與湖岸白雪（AI 攝影美感評比第 1 名華麗大獎章） -->
+            <div class="relative aspect-[4/3] rounded-xl border-2 border-[#D49A42] shadow-md bg-[#CFE3F2] ring-2 ring-[#F6C85F]/50">
+              <svg viewBox="0 0 160 120" class="w-full h-full object-cover rounded-[10px]" preserveAspectRatio="xMidYMid slice">
+                <defs>
+                  <linearGradient id="fujiSky3" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#6B9AC4"/>
+                    <stop offset="100%" stop-color="#D7E9F7"/>
+                  </linearGradient>
+                </defs>
+                <rect width="160" height="78" fill="url(#fujiSky3)"/>
+                <ellipse cx="38" cy="24" rx="16" ry="5" fill="#FFFFFF" opacity="0.75"/>
+                <ellipse cx="122" cy="30" rx="14" ry="4.5" fill="#FFFFFF" opacity="0.65"/>
+                <path d="M22 78 L68 30 Q80 26 92 30 L138 78 Z" fill="#3E5D7C"/>
+                <path d="M68 30 Q80 26 92 30 L102 45 L93 42 L86 48 L80 42 L74 48 L67 42 L58 45 Z" fill="#FFFFFF"/>
+                <rect y="78" width="160" height="26" fill="#7DA8CC"/>
+                <path d="M0 100 Q45 94 95 101 T160 98 L160 120 L0 120 Z" fill="#FAF6F0"/>
+              </svg>
+              <!-- 右上角放大並往左內移的 AI 美感評比 No.1 冠軍皇冠大獎章 -->
+              <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md" title="AI 攝影美感評比：第 1 名">
+                <svg class="w-14 h-15" viewBox="0 0 48 52" fill="none">
+                  <defs>
+                    <linearGradient id="goldMedalGrad" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#FFF5B8"/>
+                      <stop offset="45%" stop-color="#F6C85F"/>
+                      <stop offset="100%" stop-color="#C98A18"/>
+                    </linearGradient>
+                    <linearGradient id="goldInnerGrad" x1="14" y1="14" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                      <stop offset="0%" stop-color="#E5A93B"/>
+                      <stop offset="100%" stop-color="#B87714"/>
+                    </linearGradient>
+                  </defs>
+                  <!-- 華麗雙層燕尾緞帶（紅金滾邊） -->
+                  <path d="M16 30L10 48L17.5 44L22 48.5L22 31H16Z" fill="#C85A42" stroke="#FFFDF7" stroke-width="1"/>
+                  <path d="M32 30L38 48L30.5 44L26 48.5L26 31H32Z" fill="#B04630" stroke="#FFFDF7" stroke-width="1"/>
+                  <path d="M18.2 31L13.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
+                  <path d="M29.8 31L34.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
+
+                  <!-- 齒輪花邊金色外環 -->
+                  <circle cx="24" cy="22" r="14.5" fill="url(#goldMedalGrad)" stroke="#FFFDF7" stroke-width="1.8"/>
+                  <circle cx="24" cy="22" r="12.6" stroke="#9A630C" stroke-width="0.9" stroke-dasharray="2.2 1.6"/>
+                  <!-- 獎章內圓浮雕 -->
+                  <circle cx="24" cy="22" r="10.2" fill="url(#goldInnerGrad)" stroke="#FFF4C2" stroke-width="1.2"/>
+
+                  <!-- 頂部小皇冠 -->
+                  <path d="M17.5 8.5L19.5 4L24 7.2L28.5 4L30.5 8.5H17.5Z" fill="#F6C85F" stroke="#FFFDF7" stroke-width="1.1" stroke-linejoin="round"/>
+                  <circle cx="19.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
+                  <circle cx="24" cy="2.8" r="1.3" fill="#FFF5B8"/>
+                  <circle cx="28.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
+
+                  <!-- 中央大字「1」與「NO.」小標 -->
+                  <text x="24" y="16.5" text-anchor="middle" fill="#FFF6C7" font-size="5.2" font-weight="800" font-family="sans-serif" letter-spacing="0.4">NO.</text>
+                  <text x="24" y="28.5" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="900" font-family="sans-serif">1</text>
+
+                  <!-- 閃亮四角星芒裝飾 -->
+                  <path d="M8 12L9 14.5L11.5 15.5L9 16.5L8 19L7 16.5L4.5 15.5L7 14.5L8 12Z" fill="#FFF8CC"/>
+                  <path d="M40 10L40.8 11.8L42.6 12.6L40.8 13.4L40 15.2L39.2 13.4L37.4 12.6L39.2 11.8L40 10Z" fill="#FFF8CC"/>
+                </svg>
+              </div>
+            </div>
+          </div>
+        ` : '';
+        const fuji1PodiumIcon = (data.day === 8 && ev.time === '10:00 - 12:00') ? `
+          <div class="inline-flex items-center gap-1.5 bg-mustardLight/80 border border-[#EADBC2] px-2.5 py-1 rounded-xl" title="AI 攝影美感評比排名">
+            <!-- 1・2・3 名頒獎台階 SVG 圖示 -->
+            <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 28 24" fill="none">
+              <!-- 第 2 名左側台階 -->
+              <rect x="2" y="11" width="7.5" height="11" rx="1.2" fill="#E3D2BC" stroke="#5C4938" stroke-width="1.3"/>
+              <text x="5.75" y="18.5" text-anchor="middle" fill="#4A3B32" font-size="6.5" font-weight="700" font-family="sans-serif">2</text>
+              <!-- 第 1 名中央最高台階 -->
+              <rect x="10.25" y="6" width="7.5" height="16" rx="1.2" fill="#F6C85F" stroke="#5C4938" stroke-width="1.3"/>
+              <text x="14" y="15.5" text-anchor="middle" fill="#4A3B32" font-size="7" font-weight="800" font-family="sans-serif">1</text>
+              <!-- 第 3 名右側台階 -->
+              <rect x="18.5" y="14" width="7.5" height="8" rx="1.2" fill="#DFB89A" stroke="#5C4938" stroke-width="1.3"/>
+              <text x="22.25" y="20" text-anchor="middle" fill="#4A3B32" font-size="6.5" font-weight="700" font-family="sans-serif">3</text>
+              <!-- 第 1 名上方小皇冠閃耀點 -->
+              <path d="M11.5 3.5L12.7 1.8L14 3.2L15.3 1.8L16.5 3.5H11.5Z" fill="#D49A42"/>
+            </svg>
+            <span class="text-xs font-bold text-[#9A6B21]">AI 美感評比</span>
+          </div>
+        ` : '';
 
         return `
           <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] transition hover:border-[#D7C9B8]">
@@ -2050,9 +2435,12 @@
             <span class="absolute -left-[15px] top-5 w-2.5 h-2.5 rounded-full bg-terracotta ring-4 ring-[#FAF6F0]"></span>
             
             <div class="flex items-center justify-between gap-2 mb-2">
-              <span class="inline-flex items-center gap-1.5 text-xs font-bold text-ink bg-paperDark px-2.5 py-1 rounded-lg">
-                <i class="fa-regular fa-clock text-terracotta"></i> ${ev.time}
-              </span>
+              <div class="flex items-center gap-1.5">
+                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-ink bg-paperDark px-2.5 py-1 rounded-lg">
+                  <i class="fa-regular fa-clock text-terracotta"></i> ${ev.time}
+                </span>
+                ${fuji1CameraIcon}
+              </div>
               <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${style.bg} ${style.text}">
                 <i class="fa-solid ${style.icon}"></i> ${ev.category}
               </span>
@@ -2064,8 +2452,10 @@
             <p class="text-[15px] text-inkLight leading-relaxed mb-3">
               ${ev.desc}
             </p>
+            ${fuji1SamplePhotos}
 
-            <div class="flex justify-end">
+            <div class="flex items-center ${fuji1PodiumIcon ? 'justify-between' : 'justify-end'} gap-2">
+              ${fuji1PodiumIcon}
               <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
                 class="inline-flex items-center gap-1.5 bg-paper hover:bg-terracottaLight text-ink hover:text-terracotta border border-[#DFD5C7] hover:border-terracotta/30 text-xs font-bold px-3 py-1.5 rounded-xl transition active:scale-95">
                 <i class="fa-solid fa-map-location-dot text-terracotta"></i>
