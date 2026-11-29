@@ -417,7 +417,7 @@
         day: 1,
         date: "1/30",
         weekday: "六",
-        shortTag: "出發長野",
+        shortTag: "出發啦",
         title: "出發啦！飛往東京轉新幹線直奔長野",
         hotel: "長野東橫 INN (Toyoko Inn Nagano)",
         hotelMap: "Toyoko Inn Nagano-eki Zenkoji-guchi",
@@ -609,7 +609,7 @@
         day: 7,
         date: "2/05",
         weekday: "五",
-        shortTag: "神樂坂澀谷",
+        shortTag: "池袋遊",
         title: "慢遊神樂坂・澀谷選物樂器・原宿甜甜圈",
         hotel: "池袋 Dear Cosmo",
         hotelMap: "Ikebukuro Station",
@@ -669,7 +669,7 @@
         day: 8,
         date: "2/06",
         weekday: "六",
-        shortTag: "富士山01",
+        shortTag: "富士山1",
         title: "富士山 1：河口湖騎車・音樂盒之森・花火",
         hotel: "河口湖 Seven House",
         hotelMap: "Kawaguchiko Station",
@@ -715,7 +715,7 @@
         day: 9,
         date: "2/07",
         weekday: "日",
-        shortTag: "富士山02",
+        shortTag: "富士山2",
         title: "富士山 2：山中湖騎車・富士急樂園・花火",
         hotel: "河口湖 Seven House",
         hotelMap: "Kawaguchiko Station",
@@ -761,7 +761,7 @@
         day: 10,
         date: "2/08",
         weekday: "一",
-        shortTag: "富士山03",
+        shortTag: "富士山3",
         title: "富士山 3：忍野八海・富士吉田・河口湖",
         hotel: "河口湖 Seven House",
         hotelMap: "Kawaguchiko Station",
@@ -793,7 +793,7 @@
         day: 11,
         date: "2/09",
         weekday: "二",
-        shortTag: "上野成田",
+        shortTag: "成田山",
         title: "河口湖 ➔ 上野老街採買 ➔ 成田 AEON",
         hotel: "成田 Richmond (Richmond Hotel Narita)",
         hotelMap: "Richmond Hotel Narita",
@@ -987,13 +987,13 @@
         const isActive = idx === currentDayIndex;
         return `
           <button onclick="selectDay(${idx})" id="day-pill-${idx}"
-            class="flex-shrink-0 px-4 py-2 rounded-2xl border transition-all duration-200 flex flex-col items-center min-w-[82px] ${
+            class="flex-shrink-0 px-4 py-2 rounded-2xl border transition-all duration-200 flex flex-col items-center min-w-[86px] ${
               isActive 
                 ? 'bg-terracotta text-white border-terracotta shadow-sm scale-105' 
                 : 'bg-white/85 text-ink border-[#E2D8CA] hover:bg-paperDark'
             }">
             <span class="text-sm font-bold leading-tight whitespace-nowrap ${isActive ? 'text-white' : 'text-ink'}">${item.date} <span class="text-xs font-normal opacity-90">(${item.weekday})</span></span>
-            <span class="text-xs font-medium mt-1 whitespace-nowrap ${isActive ? 'text-white/95' : 'text-inkLight'}">${item.shortTag}</span>
+            <span class="text-base font-normal leading-tight mt-1 whitespace-nowrap ${isActive ? 'text-white/95' : 'text-inkLight'}">${item.shortTag}</span>
           </button>
         `;
       }).join('');
