@@ -2,7 +2,12 @@
 <html lang="zh-TW">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="傅游之家旅遊手帳" />
+  <meta name="theme-color" content="#FAF6F0" />
   <title>傅游之家日本旅遊手帳</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 載入日系手帳感字體：Noto Serif TC (標題) 與 Noto Sans TC (內文) -->
@@ -97,6 +102,10 @@
     }
     .animate-card {
       animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+    /* iPhone 底部安全區間距（原生 App 全螢幕模式不擋住底部小白條） */
+    .pb-safe {
+      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
   </style>
 </head>
@@ -385,7 +394,7 @@
     </div>
 
     <!-- 底部固定導航列（手帳分頁索引） -->
-    <nav class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3 py-2 z-40">
+    <nav class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3 pt-2 pb-safe z-40">
       <div class="grid grid-cols-3 gap-2">
         <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn active flex flex-col items-center justify-center py-1.5 rounded-xl bg-terracotta text-white transition">
           <i class="fa-solid fa-book-open text-base mb-0.5"></i>
