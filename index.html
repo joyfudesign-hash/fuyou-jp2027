@@ -119,29 +119,25 @@
     
     <!-- 頂部手帳封面標題欄 -->
     <header class="sticky top-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#E5DCD0] px-4 pt-3.5 pb-2.5">
-      <div class="flex items-center justify-between gap-2">
-        <div class="min-w-0 flex-1">
-          <div class="flex items-center gap-1.5 text-xs font-medium text-terracotta tracking-wider">
-            <i class="fa-regular fa-snowflake"></i>
-            <span>WINTER 2027 • FAMILY TRIP</span>
+      <div class="flex items-center justify-between gap-2.5">
+        <div class="flex items-center gap-2.5 min-w-0 flex-1">
+          <!-- 最左側圓角 App 小圖示（無白邊、無傾斜） -->
+          <img src="icon-v2.png" alt="傅游之家 Japan 2027"
+               onerror="this.style.display='none'"
+               class="w-11 h-11 rounded-xl object-cover shadow-card border border-[#DFD5C7] flex-shrink-0" />
+          <div class="min-w-0 flex-1">
+            <div class="flex items-center gap-1 text-[11px] font-medium text-terracotta tracking-wider">
+              <i class="fa-regular fa-snowflake"></i>
+              <span class="truncate">WINTER 2027 • FAMILY TRIP</span>
+            </div>
+            <h1 class="font-serif text-[18px] sm:text-xl font-bold text-ink tracking-tight mt-0.5 leading-tight whitespace-nowrap">
+              傅游之家日本旅遊手帳
+            </h1>
           </div>
-          <h1 class="font-serif text-2xl sm:text-[26px] font-bold text-ink tracking-tight mt-0.5 leading-tight whitespace-nowrap">
-            傅游之家日本旅遊手帳
-          </h1>
         </div>
-        <div class="flex items-center gap-1.5 flex-shrink-0">
-          <!-- 微微傾斜的家族手帳拍立得小貼紙 -->
-          <div class="bg-white p-1 pb-2 rounded-md shadow-sticky border border-[#DFD5C7] rotate-3 hover:rotate-0 transition-transform duration-200"
-               style="display: none;" id="polaroid-sticker">
-            <img src="icon-v2.png" alt="傅游之家 Japan 2027"
-                 onload="this.parentElement.style.display='block'"
-                 onerror="this.parentElement.style.display='none'"
-                 class="w-10 h-10 object-cover rounded-[3px]" />
-          </div>
-          <span class="bg-paperDark border border-[#DFD5C7] text-inkLight text-xs font-medium px-2.5 py-1 rounded-full">
-            1/30 ➔ 2/10
-          </span>
-        </div>
+        <span class="bg-paperDark border border-[#DFD5C7] text-inkLight text-xs font-medium px-2.5 py-1 rounded-full flex-shrink-0">
+          1/30 ➔ 2/10
+        </span>
       </div>
 
       <!-- 分頁 1 專屬：12 天橫向日期膠帶選擇器 -->
