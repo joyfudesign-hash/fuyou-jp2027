@@ -7,7 +7,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="傅游之家旅遊手帳" />
-  <meta name="theme-color" content="#FAF6F0" />
+  <meta name="theme-color" content="#EFE6D8" />
   <!-- 設定加入手機主畫面時的專屬 App 圖示與網頁小圖示 -->
   <link rel="apple-touch-icon" href="icon-v2.png" />
   <link rel="icon" type="image/png" href="icon-v2.png" />
@@ -194,15 +194,19 @@
     .pb-safe {
       padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
     }
+    /* iPhone 頂部安全區滿版延伸（覆蓋瀏海／動態島狀態列背景） */
+    .pt-safe-header {
+      padding-top: env(safe-area-inset-top);
+    }
   </style>
 </head>
-<body class="min-h-screen flex justify-center font-sans antialiased">
+<body class="min-h-screen flex justify-center font-sans antialiased bg-[#EFE6D8] sm:bg-[#E6DDD0]">
 
   <!-- 手機版核心容器（桌面版置中顯示如同一本隨身手帳） -->
-  <div class="w-full max-w-[480px] min-h-screen notebook-bg shadow-2xl relative flex flex-col border-x border-[#DFD5C7]">
+  <div class="w-full max-w-[480px] min-h-screen notebook-bg shadow-2xl relative flex flex-col sm:border-x sm:border-[#DFD5C7]">
     
     <!-- 頂部手帳封面標題欄 -->
-    <header class="sticky top-0 z-30 header-snow-bg backdrop-blur-md px-4 pt-0 pb-2.5">
+    <header class="sticky top-0 z-30 header-snow-bg backdrop-blur-md px-4 pt-safe-header pb-2.5">
       <!-- 頂部露營風暖黃燈串（橫線固定、燈泡支點黏在橫線上可獨立微晃） -->
       <div class="header-spiral-binding" id="header-string-lights" aria-hidden="true">
         <div class="header-spiral-wire"></div>
@@ -214,13 +218,13 @@
           <!-- 放大後的最左側圓角 App 小圖示（無白邊、無傾斜） -->
           <img src="icon-v2.png" alt="傅游之家 2027"
                onerror="this.style.display='none'"
-               class="w-14 h-14 rounded-2xl object-cover shadow-card border border-[#DFD5C7] flex-shrink-0" />
+               class="w-[68px] h-[68px] rounded-2xl object-cover shadow-card border border-[#DFD5C7] flex-shrink-0" />
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1 text-[11px] font-medium text-terracotta tracking-wider">
               <i class="fa-regular fa-snowflake"></i>
               <span class="truncate">WINTER 2027 • FAMILY TRIP</span>
             </div>
-            <h1 class="font-serif text-[17px] sm:text-[19px] font-bold text-ink tracking-tight mt-0.5 leading-tight whitespace-nowrap">
+            <h1 class="font-serif text-[17px] sm:text-[18px] font-bold text-ink tracking-tight mt-0.5 leading-tight whitespace-nowrap">
               傅游之家日本旅遊手帳
             </h1>
           </div>
