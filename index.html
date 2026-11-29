@@ -1,0 +1,1277 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>傅游之家日本旅遊手帳</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入日系手帳感字體：Noto Serif TC (標題) 與 Noto Sans TC (內文) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet">
+  <!-- 載入柔和線條圖示庫 FontAwesome -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            paper: '#FAF6F0',
+            paperDark: '#F2EAE0',
+            desk: '#E6DDD0',
+            ink: '#4A3B32',
+            inkLight: '#7D6B5D',
+            terracotta: '#C86D51',
+            terracottaLight: '#F6E5DF',
+            sage: '#6B8E78',
+            sageLight: '#E4EDE7',
+            mustard: '#D49A42',
+            mustardLight: '#F9F0DF',
+            skySlate: '#5D8299',
+            skySlateLight: '#E3ECF1',
+          },
+          fontFamily: {
+            sans: ['"Noto Sans TC"', 'sans-serif'],
+            serif: ['"Noto Serif TC"', 'serif'],
+          },
+          boxShadow: {
+            card: '0 3px 10px rgba(92, 73, 56, 0.06), 0 1px 2px rgba(92, 73, 56, 0.04)',
+            sticky: '0 4px 12px rgba(92, 73, 56, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 手帳方眼紙背景紋理 */
+    body {
+      background-color: #E6DDD0;
+      color: #4A3B32;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .notebook-bg {
+      background-color: #FAF6F0;
+      background-image: 
+        linear-gradient(to right, rgba(180, 162, 142, 0.13) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(180, 162, 142, 0.13) 1px, transparent 1px);
+      background-size: 20px 20px;
+    }
+    /* 隱藏水平捲軸但保留滑動功能 */
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+    /* 紙膠帶裝飾條 */
+    .washi-tape {
+      position: relative;
+    }
+    .washi-tape::before {
+      content: '';
+      position: absolute;
+      top: -9px;
+      left: 50%;
+      transform: translateX(-50%) rotate(-1.5deg);
+      width: 76px;
+      height: 18px;
+      background-color: rgba(200, 109, 81, 0.35);
+      border-left: 2px dashed rgba(255, 255, 255, 0.5);
+      border-right: 2px dashed rgba(255, 255, 255, 0.5);
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+      pointer-events: none;
+    }
+    .washi-tape-green::before {
+      background-color: rgba(107, 142, 120, 0.38);
+      transform: translateX(-50%) rotate(1.2deg);
+    }
+    .washi-tape-yellow::before {
+      background-color: rgba(212, 154, 66, 0.38);
+      transform: translateX(-50%) rotate(-1deg);
+    }
+    /* 卡片進場微動畫 */
+    @keyframes fadeSlideUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .animate-card {
+      animation: fadeSlideUp 0.25s ease-out forwards;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex justify-center font-sans antialiased">
+
+  <!-- 手機版核心容器（桌面版置中顯示如同一本隨身手帳） -->
+  <div class="w-full max-w-[480px] min-h-screen notebook-bg shadow-2xl relative flex flex-col border-x border-[#DFD5C7]">
+    
+    <!-- 頂部手帳封面標題欄 -->
+    <header class="sticky top-0 z-30 bg-[#FAF6F0]/95 backdrop-blur-md border-b border-[#E5DCD0] px-4 pt-3.5 pb-2.5">
+      <div class="flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-1.5 text-xs font-medium text-terracotta tracking-wider">
+            <i class="fa-regular fa-snowflake"></i>
+            <span>WINTER 2027 • FAMILY TRIP</span>
+          </div>
+          <h1 class="font-serif text-xl font-bold text-ink tracking-tight mt-0.5">
+            傅游之家日本旅遊手帳
+          </h1>
+        </div>
+        <span class="bg-paperDark border border-[#DFD5C7] text-inkLight text-xs font-medium px-2.5 py-1 rounded-full">
+          1/30 ➔ 2/10
+        </span>
+      </div>
+
+      <!-- 分頁 1 專屬：12 天橫向日期膠帶選擇器 -->
+      <div id="date-selector-wrapper" class="mt-3.5 -mx-4 px-4 overflow-x-auto no-scrollbar flex gap-2.5 pb-1.5">
+        <!-- 由 JS 動態生成 12 天日期標籤 -->
+      </div>
+    </header>
+
+    <!-- 主要內容滾動區 -->
+    <main class="flex-1 px-4 pt-4 pb-28 overflow-y-auto">
+      
+      <!-- ==================== TAB 1: 每日行程 ==================== -->
+      <section id="tab-itinerary" class="space-y-4">
+        <!-- 當日總覽與住宿卡片 -->
+        <div id="day-header-card" class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] washi-tape mt-1">
+          <!-- 由 JS 動態渲染 -->
+        </div>
+
+        <!-- 當日垂直時間軸列表 -->
+        <div id="timeline-container" class="relative pl-4 space-y-3.5 before:content-[''] before:absolute before:left-[5px] before:top-3 before:bottom-3 before:w-[2px] before:bg-[#DFD4C5] before:rounded-full">
+          <!-- 由 JS 動態渲染行程卡片 -->
+        </div>
+
+        <!-- 當日備案與隨手筆記便利貼（每日獨立自動儲存） -->
+        <div id="day-memo-card" class="bg-[#FFFDF7] rounded-2xl p-4 shadow-sticky border border-[#EADBC2] washi-tape washi-tape-yellow mt-6">
+          <div class="flex items-center justify-between mb-2">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full bg-mustardLight text-mustard flex items-center justify-center text-sm">
+                <i class="fa-solid fa-pen-to-square"></i>
+              </span>
+              <h3 id="day-memo-title" class="font-serif font-bold text-base text-ink">當日備案與隨手備註</h3>
+            </div>
+            <span id="day-memo-status" class="text-xs font-medium text-sage bg-sageLight/80 px-2.5 py-0.5 rounded-full opacity-0 transition-opacity duration-300">
+              已自動儲存 ✓
+            </span>
+          </div>
+          <textarea id="day-memo-input" rows="4"
+            placeholder="在這裡輸入當天的雨雪備案、候補餐廳、搭車提醒或臨時採買清單（輸入後自動儲存）..."
+            class="w-full bg-white/85 border border-[#E6D7BE] rounded-xl p-3 text-[15px] text-ink placeholder-[#A69688] leading-relaxed focus:outline-none focus:border-mustard resize-y"></textarea>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 2: 行前清單 ==================== -->
+      <section id="tab-checklist" class="hidden space-y-5">
+        
+        <!-- 重要搶票與登錄便利貼 -->
+        <div class="bg-[#FFFDF7] rounded-2xl p-4 shadow-sticky border border-[#EADBC2] washi-tape washi-tape-yellow mt-1">
+          <div class="flex items-center gap-2 mb-2.5">
+            <span class="w-7 h-7 rounded-full bg-mustardLight text-mustard flex items-center justify-center text-sm">
+              <i class="fa-solid fa-bell"></i>
+            </span>
+            <h2 class="font-serif font-bold text-base text-ink">重要搶票與登錄提醒</h2>
+          </div>
+          <ul class="space-y-2 text-sm">
+            <li class="flex items-start gap-2.5 bg-mustardLight/50 p-2.5 rounded-xl border border-[#F0E1C6]">
+              <span class="font-bold text-terracotta whitespace-nowrap">12/10 前</span>
+              <span class="text-ink">上網購買斑尾／野澤滑雪早鳥票</span>
+            </li>
+            <li class="flex items-start gap-2.5 bg-mustardLight/50 p-2.5 rounded-xl border border-[#F0E1C6]">
+              <span class="font-bold text-terracotta whitespace-nowrap">12 月中</span>
+              <span class="text-ink">注意各家信用卡海外消費／旅遊優惠登錄時間</span>
+            </li>
+            <li class="flex items-start gap-2.5 bg-mustardLight/50 p-2.5 rounded-xl border border-[#F0E1C6]">
+              <span class="font-bold text-terracotta whitespace-nowrap">01/06 準時</span>
+              <span class="text-ink">上網預訂前往河口湖的高速巴士車票</span>
+            </li>
+          </ul>
+        </div>
+
+        <!-- 打包進度條與新增項目 -->
+        <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-sm font-bold text-ink">行李與行前準備進度</span>
+            <span id="checklist-progress-text" class="text-xs font-bold text-sage bg-sageLight px-2.5 py-0.5 rounded-full">0 / 0</span>
+          </div>
+          <div class="w-full h-2.5 bg-paperDark rounded-full overflow-hidden">
+            <div id="checklist-progress-bar" class="h-full bg-sage transition-all duration-300 rounded-full" style="width: 0%"></div>
+          </div>
+
+          <!-- 新增自訂清單輸入框 -->
+          <form id="add-checklist-form" class="mt-3.5 flex gap-2">
+            <input type="text" id="new-checklist-input" placeholder="新增攜帶物品（如：暖暖包、護唇膏）..." 
+              class="flex-1 bg-paper border border-[#DFD5C7] rounded-xl px-3 py-2 text-sm text-ink placeholder-[#A69688] focus:outline-none focus:border-terracotta">
+            <button type="submit" class="bg-terracotta text-white px-3.5 py-2 rounded-xl text-sm font-medium active:scale-95 transition">
+              <i class="fa-solid fa-plus"></i>
+            </button>
+          </form>
+        </div>
+
+        <!-- 分類清單容器 -->
+        <div id="checklist-categories-container" class="space-y-4">
+          <!-- 由 JS 動態渲染 -->
+        </div>
+
+        <div class="text-center pt-2">
+          <button onclick="resetChecklistConfirm()" class="text-xs text-inkLight underline hover:text-terracotta">
+            重設所有打勾狀態
+          </button>
+        </div>
+      </section>
+
+      <!-- ==================== TAB 3: 旅遊工具 ==================== -->
+      <section id="tab-tools" class="hidden space-y-5">
+        
+        <!-- 1. 中華航空機票資訊卡 -->
+        <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] washi-tape washi-tape-green mt-1">
+          <div class="flex items-center justify-between mb-3 pb-2 border-b border-dashed border-[#E2D8CA]">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full bg-skySlateLight text-skySlate flex items-center justify-center text-sm">
+                <i class="fa-solid fa-plane-departure"></i>
+              </span>
+              <h2 class="font-serif font-bold text-base text-ink">中華航空航班資訊</h2>
+            </div>
+            <span class="text-xs font-medium bg-paperDark text-inkLight px-2.5 py-1 rounded-lg border border-[#DFD5C7]">
+              華航直飛
+            </span>
+          </div>
+
+          <!-- 去程 -->
+          <div class="bg-paper rounded-xl p-3 mb-2.5 border border-[#EAE0D3]">
+            <div class="flex justify-between items-center text-xs text-inkLight mb-1">
+              <span class="font-bold text-terracotta">去程 • 2027/01/30 (六)</span>
+              <span>CI100 • 經濟艙 B</span>
+            </div>
+            <div class="flex items-center justify-between my-1">
+              <div>
+                <div class="text-lg font-bold text-ink">09:30</div>
+                <div class="text-xs text-inkLight">桃園 TPE 第二航廈</div>
+              </div>
+              <div class="flex flex-col items-center px-2 text-inkLight">
+                <span class="text-[10px]">3h 00m</span>
+                <div class="flex items-center gap-1 text-terracotta text-xs">
+                  <span class="w-6 h-[1px] bg-terracotta/50"></span>
+                  <i class="fa-solid fa-plane"></i>
+                  <span class="w-6 h-[1px] bg-terracotta/50"></span>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-lg font-bold text-ink">13:30</div>
+                <div class="text-xs text-inkLight">成田 NRT 第二航廈</div>
+              </div>
+            </div>
+            <div class="mt-2 pt-1.5 border-t border-[#E6DDD0] flex justify-between text-[11px] text-inkLight">
+              <span><i class="fa-solid fa-suitcase-rolling mr-1 text-sage"></i>托運：2 件，每件 23kg</span>
+              <span>機型 A350-900</span>
+            </div>
+          </div>
+
+          <!-- 回程 -->
+          <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3]">
+            <div class="flex justify-between items-center text-xs text-inkLight mb-1">
+              <span class="font-bold text-sage">回程 • 2027/02/10 (三)</span>
+              <span>CI105 • 經濟艙 Y</span>
+            </div>
+            <div class="flex items-center justify-between my-1">
+              <div>
+                <div class="text-lg font-bold text-ink">17:45</div>
+                <div class="text-xs text-inkLight">成田 NRT 第二航廈</div>
+              </div>
+              <div class="flex flex-col items-center px-2 text-inkLight">
+                <span class="text-[10px]">4h 10m</span>
+                <div class="flex items-center gap-1 text-sage text-xs">
+                  <span class="w-6 h-[1px] bg-sage/50"></span>
+                  <i class="fa-solid fa-plane"></i>
+                  <span class="w-6 h-[1px] bg-sage/50"></span>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-lg font-bold text-ink">20:55</div>
+                <div class="text-xs text-inkLight">桃園 TPE 第二航廈</div>
+              </div>
+            </div>
+            <div class="mt-2 pt-1.5 border-t border-[#E6DDD0] flex justify-between text-[11px] text-inkLight">
+              <span><i class="fa-solid fa-suitcase-rolling mr-1 text-sage"></i>托運：2 件，每件 23kg</span>
+              <span>機型 A330-300</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2. 日幣 ➔ 台幣即時換算機 -->
+        <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full bg-terracottaLight text-terracotta flex items-center justify-center text-sm">
+                <i class="fa-solid fa-yen-sign"></i>
+              </span>
+              <h2 class="font-serif font-bold text-base text-ink">日幣快速換算</h2>
+            </div>
+            <div class="flex items-center gap-1 text-xs text-inkLight">
+              <span>匯率</span>
+              <input type="number" id="exchange-rate" value="0.215" step="0.001" 
+                class="w-16 bg-paper border border-[#DFD5C7] rounded-lg px-2 py-1 text-right font-bold text-ink focus:outline-none focus:border-terracotta">
+            </div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3 items-center">
+            <div class="bg-paper p-3 rounded-xl border border-[#E5DCD0]">
+              <label class="block text-[11px] font-bold text-inkLight mb-1">日幣 JPY (¥)</label>
+              <input type="number" id="jpy-input" placeholder="1000" 
+                class="w-full bg-transparent text-xl font-bold text-ink focus:outline-none">
+            </div>
+            <div class="bg-terracottaLight/60 p-3 rounded-xl border border-[#EED3CA]">
+              <label class="block text-[11px] font-bold text-terracotta mb-1">約合台幣 TWD ($)</label>
+              <div id="twd-output" class="text-xl font-bold text-terracotta">0</div>
+            </div>
+          </div>
+
+          <!-- 常用金額快速按鈕 -->
+          <div class="flex flex-wrap gap-1.5 mt-3">
+            <button type="button" onclick="setQuickJpy(500)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥500</button>
+            <button type="button" onclick="setQuickJpy(1000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥1,000</button>
+            <button type="button" onclick="setQuickJpy(3000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥3,000</button>
+            <button type="button" onclick="setQuickJpy(5500)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥5,500(免稅)</button>
+            <button type="button" onclick="setQuickJpy(10000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥10,000</button>
+          </div>
+        </div>
+
+        <!-- 3. 戰利品與美食記帳小本本 -->
+        <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="w-7 h-7 rounded-full bg-sageLight text-sage flex items-center justify-center text-sm">
+                <i class="fa-solid fa-receipt"></i>
+              </span>
+              <h2 class="font-serif font-bold text-base text-ink">記帳小本本</h2>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-inkLight">累計花費</div>
+              <div class="text-sm font-bold text-terracotta">
+                ¥<span id="expense-total-jpy">0</span> <span class="text-xs font-normal text-inkLight">(約 $<span id="expense-total-twd">0</span>)</span>
+              </div>
+            </div>
+          </div>
+
+          <form id="expense-form" class="flex gap-2 mb-3">
+            <input type="text" id="expense-name" placeholder="項目（如：Zoff眼鏡）" required
+              class="flex-1 min-w-0 bg-paper border border-[#DFD5C7] rounded-xl px-3 py-2 text-sm text-ink placeholder-[#A69688] focus:outline-none focus:border-sage">
+            <input type="number" id="expense-amount" placeholder="日幣¥" required
+              class="w-24 bg-paper border border-[#DFD5C7] rounded-xl px-3 py-2 text-sm text-ink placeholder-[#A69688] focus:outline-none focus:border-sage">
+            <button type="submit" class="bg-sage text-white px-3.5 py-2 rounded-xl text-sm font-medium active:scale-95 transition">
+              記一筆
+            </button>
+          </form>
+
+          <ul id="expense-list" class="divide-y divide-[#EFE7DC] max-h-60 overflow-y-auto text-sm">
+            <!-- 動態生成記帳紀錄 -->
+          </ul>
+        </div>
+
+      </section>
+
+    </main>
+
+    <!-- 自訂柔和確認提示彈窗 (取代系統 confirm) -->
+    <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+      <div class="bg-paper rounded-2xl p-5 max-w-xs w-full shadow-xl border border-[#DFD5C7] text-center">
+        <p id="modal-message" class="text-sm font-medium text-ink mb-4">確定要重設所有打勾項目嗎？</p>
+        <div class="flex gap-2 justify-center">
+          <button id="modal-cancel" class="flex-1 py-2 rounded-xl bg-paperDark text-inkLight text-sm font-medium">取消</button>
+          <button id="modal-confirm" class="flex-1 py-2 rounded-xl bg-terracotta text-white text-sm font-medium">確定</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 底部固定導航列（手帳分頁索引） -->
+    <nav class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3 py-2 z-40">
+      <div class="grid grid-cols-3 gap-2">
+        <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn active flex flex-col items-center justify-center py-1.5 rounded-xl bg-terracotta text-white transition">
+          <i class="fa-solid fa-book-open text-base mb-0.5"></i>
+          <span class="text-xs font-bold">每日行程</span>
+        </button>
+        <button onclick="switchTab('checklist')" id="nav-checklist" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-inkLight hover:bg-paperDark transition">
+          <i class="fa-solid fa-list-check text-base mb-0.5"></i>
+          <span class="text-xs font-medium">行前清單</span>
+        </button>
+        <button onclick="switchTab('tools')" id="nav-tools" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-xl text-inkLight hover:bg-paperDark transition">
+          <i class="fa-solid fa-suitcase text-base mb-0.5"></i>
+          <span class="text-xs font-medium">旅遊工具</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+  <script>
+    // =========================================================================
+    // 🔒 [USER LOCKED DATA - 絕對唯讀核心文字資料庫]
+    // 重要協作規則：以下 itineraryData 與 defaultChecklist 內的日期、時間、標題、
+    // 說明文字與住宿地點均已由使用者逐字核對定稿。
+    // 除非使用者明確指示修改文字內容，否則任何視覺美化、版面調整或新功能擴充，
+    // 都嚴禁更動此區塊內的任何文字！
+    // =========================================================================
+    const itineraryData = Object.freeze([
+      {
+        day: 1,
+        date: "1/30",
+        weekday: "六",
+        shortTag: "出發長野",
+        title: "出發啦！飛往東京轉新幹線直奔長野",
+        hotel: "長野東橫 INN (Toyoko Inn Nagano)",
+        hotelMap: "Toyoko Inn Nagano-eki Zenkoji-guchi",
+        events: [
+          {
+            time: "09:30 - 13:30",
+            category: "交通移動",
+            title: "桃園機場 T2 ➔ 成田機場 T2",
+            desc: "搭乘中華航空 CI100 班機（免費托運 2 件各 23kg），開啟 12 天冬日家族旅行。",
+            mapQuery: "Narita International Airport Terminal 2"
+          },
+          {
+            time: "15:00 - 16:30",
+            category: "交通移動",
+            title: "成田機場出關 ➔ 抵達上野站",
+            desc: "領取行李、啟用 eSIM 與 Suica 西瓜卡，搭乘京成 Skyliner 前往上野站轉乘新幹線。",
+            mapQuery: "Ueno Station"
+          },
+          {
+            time: "17:21 - 18:47",
+            category: "交通移動",
+            title: "北陸新幹線：上野 ➔ 長野",
+            desc: "搭乘北陸新幹線一路向北進入信州雪國，車程約 1 小時 26 分鐘。",
+            mapQuery: "Nagano Station"
+          },
+          {
+            time: "19:00 - 21:00",
+            category: "逛街採買",
+            title: "逛長野車站商圈、唐吉軻德補給",
+            desc: "飯店放好行李後，在長野站前享用晚餐並到唐吉軻德採買雪地保暖與零食補給。",
+            mapQuery: "Don Quijote Nagano"
+          }
+        ]
+      },
+      {
+        day: 2,
+        date: "1/31",
+        weekday: "日",
+        shortTag: "滑雪01",
+        title: "滑雪 01：長野出發 ➔ 飯山轉乘 ➔ 開滑",
+        hotel: "斑尾高原飯店",
+        hotelMap: "Madarao Kogen Hotel",
+        events: [
+          {
+            time: "06:58 - 07:47",
+            category: "交通移動",
+            title: "長野 ➔ 飯山（轉乘往斑尾）",
+            desc: "從長野東橫 INN 退房帶行李出發，搭乘電車／新幹線前往飯山站。",
+            mapQuery: "Iiyama Station"
+          },
+          {
+            time: "08:35 - 09:05",
+            category: "交通移動",
+            title: "接駁巴士：飯山 ➔ 斑尾高原",
+            desc: "抵達斑尾住宿 Madarao Lainstons 寄放行李並整裝準備開滑。",
+            mapQuery: "Madarao Mountain Resort"
+          },
+          {
+            time: "09:30 - 16:30",
+            category: "滑雪時光",
+            title: "全日暢滑：斑尾高原滑雪場",
+            desc: "首日熱身開滑！盡情享受斑尾高原著名的天然優質粉雪與寬廣雪道。",
+            mapQuery: "Madarao Mountain Resort"
+          }
+        ]
+      },
+      {
+        day: 3,
+        date: "2/01",
+        weekday: "一",
+        shortTag: "滑雪02",
+        title: "滑雪 02：上午斑尾東急 × 下午斑尾高原",
+        hotel: "斑尾 Madarao Lainstons",
+        hotelMap: "Madarao Mountain Resort",
+        events: [
+          {
+            time: "08:30 - 12:30",
+            category: "滑雪時光",
+            title: "上午場：滑斑尾東急 (Tangram)",
+            desc: "使用全山共通券滑向相連的斑尾東急雪場，視野開闊可遠眺野尻湖。",
+            mapQuery: "Tangram Ski Circus"
+          },
+          {
+            time: "13:30 - 16:30",
+            category: "滑雪時光",
+            title: "下午場：滑斑尾高原",
+            desc: "午後滑回斑尾高原側，體驗不同難度的壓雪道與林間粉雪路線。",
+            mapQuery: "Madarao Mountain Resort"
+          }
+        ]
+      },
+      {
+        day: 4,
+        date: "2/02",
+        weekday: "二",
+        shortTag: "滑雪03",
+        title: "滑雪 03：遠征野澤溫泉滑雪場一日來回",
+        hotel: "斑尾 Madarao Lainstons",
+        hotelMap: "Madarao Mountain Resort",
+        events: [
+          {
+            time: "09:15 - 10:00",
+            category: "交通移動",
+            title: "斑尾 ➔ 前往野澤溫泉滑雪場",
+            desc: "搭乘直達接駁巴士前往擁有百年歷史與頂級雪質的野澤溫泉滑雪場。",
+            mapQuery: "Nozawa Onsen Snow Resort"
+          },
+          {
+            time: "10:15 - 16:30",
+            category: "滑雪時光",
+            title: "暢滑野澤溫泉雪道＆溫泉街散步",
+            desc: "搭乘長坂纜車體驗超長距離滑行，收操後可順道逛逛充滿江戶風情的溫泉街。",
+            mapQuery: "Nozawa Onsen"
+          },
+          {
+            time: "18:00",
+            category: "交通移動",
+            title: "18:00 返回斑尾高原住宿",
+            desc: "搭車返回斑尾 Madarao Lainstons 休息享用晚餐。",
+            mapQuery: "Madarao Mountain Resort"
+          }
+        ]
+      },
+      {
+        day: 5,
+        date: "2/03",
+        weekday: "三",
+        shortTag: "滑雪04",
+        title: "滑雪 04：上午斑尾東急 × 下午斑尾高原",
+        hotel: "斑尾 Madarao Lainstons",
+        hotelMap: "Madarao Mountain Resort",
+        events: [
+          {
+            time: "08:30 - 12:30",
+            category: "滑雪時光",
+            title: "上午場：滑斑尾東急",
+            desc: "把握晨間最佳雪況，在斑尾東急享受順暢的 carving 滑行。",
+            mapQuery: "Tangram Ski Circus"
+          },
+          {
+            time: "13:30 - 16:30",
+            category: "滑雪時光",
+            title: "下午場：滑斑尾高原",
+            desc: "下午回到斑尾高原慢慢滑，記錄全家人在雪場的帥氣英姿。",
+            mapQuery: "Madarao Mountain Resort"
+          }
+        ]
+      },
+      {
+        day: 6,
+        date: "2/04",
+        weekday: "四",
+        shortTag: "滑雪05",
+        title: "滑雪 05：最後的滑雪 ➔ 返回東京池袋",
+        hotel: "池袋 Dear Cosmo",
+        hotelMap: "Ikebukuro Station",
+        events: [
+          {
+            time: "08:30 - 15:00",
+            category: "滑雪時光",
+            title: "最後的滑雪時光！",
+            desc: "把握雪場最後時光暢滑，15:00 收操歸還雪具、領取行李準備下山。",
+            mapQuery: "Madarao Mountain Resort"
+          },
+          {
+            time: "16:25 - 16:50",
+            category: "交通移動",
+            title: "長電巴士：斑尾高原 ➔ 飯山站",
+            desc: "搭乘長電巴士下山前往 JR 飯山站，準備銜接北陸新幹線。",
+            mapQuery: "Iiyama Station"
+          },
+          {
+            time: "17:17 - 18:50",
+            category: "交通移動",
+            title: "北陸新幹線：飯山 ➔ 大宮",
+            desc: "搭乘新幹線返回關東地區，在大宮站轉乘 JR 電車前往池袋。",
+            mapQuery: "Omiya Station Saitama"
+          },
+          {
+            time: "19:02 - 19:30",
+            category: "交通移動",
+            title: "JR 電車：大宮 ➔ 池袋",
+            desc: "約 28 分鐘直達池袋站，前往「池袋 Dear Cosmo」辦理入住休息。",
+            mapQuery: "Ikebukuro Station"
+          }
+        ]
+      },
+      {
+        day: 7,
+        date: "2/05",
+        weekday: "五",
+        shortTag: "神樂坂澀谷",
+        title: "慢遊神樂坂・澀谷選物樂器・原宿甜甜圈",
+        hotel: "池袋 Dear Cosmo",
+        hotelMap: "Ikebukuro Station",
+        events: [
+          {
+            time: "09:00 - 10:00",
+            category: "美食點心",
+            title: "羅多倫 1F 早餐＆彩繪玻璃《大樹》",
+            desc: "搭乘有樂町線至飯田橋站，在 RAMLA 1F 吃早餐後，欣賞區境大廳吉田誠巨型彩繪玻璃《大樹》。",
+            mapQuery: "Iidabashi Ramla"
+          },
+          {
+            time: "10:00 - 10:45",
+            category: "逛街採買",
+            title: "逛飯田橋 RAMLA 商場",
+            desc: "10:00 商場開門後逛逛在地超市三浦屋、書店與生活雜貨。",
+            mapQuery: "Iidabashi Ramla"
+          },
+          {
+            time: "10:45 - 12:30",
+            category: "景點探索",
+            title: "神樂坂散步（歐州航路＆沿途小吃）",
+            desc: "微上坡散步至 11:00 開門的「歐州航路」，回程穿過兵庫橫丁石板巷，沿途品嚐肉包、冰淇淋與不二家 Peko 醬燒。",
+            mapQuery: "Oshukoro Kagurazaka"
+          },
+          {
+            time: "12:45 - 13:15",
+            category: "交通移動",
+            title: "地鐵：飯田橋站 ➔ 澀谷站",
+            desc: "搭有樂町線至永田町站轉半藏門線直達澀谷站，依指標走連通道直入 Mark City。",
+            mapQuery: "Shibuya Mark City"
+          },
+          {
+            time: "13:15 - 16:00",
+            category: "逛街採買",
+            title: "Zoff ➔ Standard Products ➔ 池部樂器鼓站",
+            desc: "先逛 Mark City West 4F 的 Zoff（若有配鏡可利用等待時間），下 1F 逛 Standard Products，最後步行 2 分鐘至渋谷スクエアB 3F 逛鼓站。",
+            mapQuery: "Ikebe Drum Station Shibuya"
+          },
+          {
+            time: "16:00 - 17:15",
+            category: "美食點心",
+            title: "原宿 I'm donut? 生甜甜圈",
+            desc: "搭山手線 1 站至原宿站東口對面，買超人氣鬆軟生甜甜圈當下午茶點心。",
+            mapQuery: "I'm donut? Harajuku"
+          },
+          {
+            time: "17:30 - 22:30",
+            category: "逛街採買",
+            title: "回池袋逛街＆東口唐吉軻德掃貨",
+            desc: "搭山手線回池袋站放好戰利品、吃晚餐後，悠閒逛 24 小時營業的唐吉軻德池袋東口站前店。",
+            mapQuery: "Don Quijote Ikebukuro Higashiguchi Ekimae"
+          }
+        ]
+      },
+      {
+        day: 8,
+        date: "2/06",
+        weekday: "六",
+        shortTag: "富士山01",
+        title: "富士山 1：河口湖騎車・音樂盒之森・花火",
+        hotel: "河口湖 Seven House",
+        hotelMap: "Kawaguchiko Station",
+        events: [
+          {
+            time: "07:10 - 09:05",
+            category: "交通移動",
+            title: "高速巴士：池袋 ➔ 河口湖（寄放行李・租自行車）",
+            desc: "抵達河口湖站後先寄放行李並租好自行車，開啟富士五湖單車漫遊！",
+            mapQuery: "Kawaguchiko Station"
+          },
+          {
+            time: "10:00 - 12:00",
+            category: "富士山漫遊",
+            title: "河口湖騎車",
+            desc: "沿著河口湖湖畔單車道悠閒騎行，從北岸欣賞白頭富士山與湖面倒影。",
+            mapQuery: "Lake Kawaguchi"
+          },
+          {
+            time: "13:30 - 15:30",
+            category: "景點探索",
+            title: "音樂盒之森（河口湖音樂盒之森美術館）",
+            desc: "走訪充滿歐風童話庭園氛圍的音樂盒之森美術館，欣賞自動演奏樂器與富士山景。",
+            mapQuery: "Kawaguchiko Music Forest Museum"
+          },
+          {
+            time: "17:30 - 19:30",
+            category: "美食點心",
+            title: "民宿 Seven House 溫馨自煮料理",
+            desc: "在當地超市採買山梨縣食材，全家人一起在民宿廚房煮暖呼呼的晚餐。",
+            mapQuery: "Kawaguchiko"
+          },
+          {
+            time: "20:00 - 20:20",
+            category: "富士山漫遊",
+            title: "騎車去看河口湖冬季花火大會",
+            desc: "週末夜空限定的河口湖冬季煙火，騎車前往湖畔欣賞清澈冬夜裡的絢爛煙火！",
+            mapQuery: "Oike Park Kawaguchiko"
+          }
+        ]
+      },
+      {
+        day: 9,
+        date: "2/07",
+        weekday: "日",
+        shortTag: "富士山02",
+        title: "富士山 2：山中湖騎車・富士急樂園・花火",
+        hotel: "河口湖 Seven House",
+        hotelMap: "Kawaguchiko Station",
+        events: [
+          {
+            time: "07:00 - 09:00",
+            category: "富士山漫遊",
+            title: "前往山中湖・平野之濱",
+            desc: "清晨前往山中湖最美湖畔「平野之濱」，欣賞壯觀富士山與湖畔天鵝。",
+            mapQuery: "Hirano Beach Yamanakako"
+          },
+          {
+            time: "09:00 - 12:00",
+            category: "富士山漫遊",
+            title: "山中湖騎車（サイクリングベース / Cycling Base：租自行車處）",
+            desc: "在湖畔的「サイクリングベース (Cycling Base)」租借自行車，沿著山中湖環湖單車道悠閒騎行。",
+            mapQuery: "Yamanakako Cycling Base"
+          },
+          {
+            time: "13:30 - 15:30",
+            category: "景點探索",
+            title: "富士急樂園",
+            desc: "午後前往富士急樂園走走逛逛、買限定伴手禮或體驗人氣設施。",
+            mapQuery: "Fuji-Q Highland"
+          },
+          {
+            time: "17:30 - 19:30",
+            category: "美食點心",
+            title: "民宿煮料理晚餐時光",
+            desc: "享受一家人聚在民宿料理、玩桌遊聊天的愜意夜晚。",
+            mapQuery: "Kawaguchiko"
+          },
+          {
+            time: "20:00 - 20:20",
+            category: "富士山漫遊",
+            title: "走路去看河口湖冬季花火",
+            desc: "今晚改用輕鬆散步的方式前往湖畔，再看一場浪漫的冬日煙火。",
+            mapQuery: "Oike Park Kawaguchiko"
+          }
+        ]
+      },
+      {
+        day: 10,
+        date: "2/08",
+        weekday: "一",
+        shortTag: "富士山03",
+        title: "富士山 3：忍野八海・富士吉田・河口湖",
+        hotel: "河口湖 Seven House",
+        hotelMap: "Kawaguchiko Station",
+        events: [
+          {
+            time: "07:00 - 09:00",
+            category: "景點探索",
+            title: "忍野八海",
+            desc: "趁清晨團客尚未抵達前造訪，欣賞富士山雪水融化形成的清澈湧池與茅草屋倒影。",
+            mapQuery: "Oshino Hakkai"
+          },
+          {
+            time: "09:00 - 12:00",
+            category: "景點探索",
+            title: "富士吉田市",
+            desc: "漫步下吉田本町通懷舊商店街，拍攝昭和感招牌與巨大富士山同框的經典畫面。",
+            mapQuery: "Honcho Street Fujiyoshida"
+          },
+          {
+            time: "13:30 - 15:30",
+            category: "富士山漫遊",
+            title: "河口湖漫遊",
+            desc: "午後回到河口湖畔悠閒散步、喝杯景觀咖啡，享受富士山最後一天的慢活時光。",
+            mapQuery: "Lake Kawaguchi"
+          }
+        ]
+      },
+      {
+        day: 11,
+        date: "2/09",
+        weekday: "二",
+        shortTag: "上野成田",
+        title: "河口湖 ➔ 上野老街採買 ➔ 成田 AEON",
+        hotel: "成田 Richmond (Richmond Hotel Narita)",
+        hotelMap: "Richmond Hotel Narita",
+        events: [
+          {
+            time: "07:30 - 09:40",
+            category: "交通移動",
+            title: "高速巴士：河口湖 ➔ 東京日本橋",
+            desc: "告別富士山，搭乘高速巴士返回東京市區（日本橋站下車轉地鐵至上野）。",
+            mapQuery: "Nihombashi Station Tokyo"
+          },
+          {
+            time: "10:30 - 15:15",
+            category: "逛街採買",
+            title: "上野寄行李＆阿美橫丁採買任務",
+            desc: "10:30 抵達上野站先寄放行李！接著喝杯咖啡廳、逛上野老街，完成「買鞋、買藥妝、買泳褲」三大採買任務。",
+            mapQuery: "Ameyoko Shopping District Ueno"
+          },
+          {
+            time: "15:30 - 16:45",
+            category: "交通移動",
+            title: "搭乘京成電鐵前往成田",
+            desc: "領取行李後從京成上野站搭車前往成田站，先至飯店辦理入住放行李。",
+            mapQuery: "Keisei Ueno Station"
+          },
+          {
+            time: "17:30 - 21:00",
+            category: "逛街採買",
+            title: "逛成田 AEON 商城 (AEON Mall Narita)",
+            desc: "晚上前往成田 AEON 購物中心吃晚餐、逛超市與雜貨，做回國前最後大採買！",
+            mapQuery: "AEON Mall Narita"
+          }
+        ]
+      },
+      {
+        day: 12,
+        date: "2/10",
+        weekday: "三",
+        shortTag: "回家啦",
+        title: "成田山新勝寺參拜＆滿載回家",
+        hotel: "溫暖的家 (台灣)",
+        hotelMap: "Taoyuan International Airport Terminal 2",
+        events: [
+          {
+            time: "09:00 - 13:00",
+            category: "景點探索",
+            title: "寄行李 ➔ 漫步成田山新勝寺＆表參道老街",
+            desc: "09:00 先寄放行李，悠閒參拜千年古剎「成田山新勝寺」、逛表參道老街品嚐現烤鰻魚飯與日式點心。",
+            mapQuery: "Naritasan Shinshoji Temple"
+          },
+          {
+            time: "13:30",
+            category: "交通移動",
+            title: "抵達成田國際機場第二航廈",
+            desc: "領取行李搭車前往成田機場第二航廈，辦理托運、退稅與免稅店最後衝刺。",
+            mapQuery: "Narita International Airport Terminal 2"
+          },
+          {
+            time: "17:45 - 20:55",
+            category: "交通移動",
+            title: "中華航空 CI105：成田 T2 ➔ 桃園 T2",
+            desc: "帶著滿滿的滑雪回憶、富士山美照與戰利品平安返台！",
+            mapQuery: "Taoyuan International Airport Terminal 2"
+          }
+        ]
+      }
+    ]);
+
+    // ==================== 🔒 [USER LOCKED DATA] 行前清單預設資料 ====================
+    const defaultChecklist = [
+      { id: 'c1', category: '證件與票券', text: '護照正影本（檢查效期需滿 6 個月以上）', checked: false },
+      { id: 'c2', category: '證件與票券', text: '預繳各種規費', checked: false },
+      { id: 'c3', category: '證件與票券', text: '中華航空飛機票行程單', checked: false },
+      { id: 'c4', category: '證件與票券', text: '日本 eSIM 卡 / 漫遊開通設定', checked: false },
+      { id: 'c5', category: '證件與票券', text: '全家旅遊平安險＆不便險', checked: false },
+      { id: 'c6', category: '證件與票券', text: '預約台灣機場接送', checked: false },
+      { id: 'c7', category: '證件與票券', text: '上網填寫 Visit Japan Web (VJW) 海關申報', checked: false },
+      { id: 'c8', category: '證件與票券', text: '海外高回饋信用卡（確認已登錄活動）', checked: false },
+      { id: 'c9', category: '證件與票券', text: '日幣現鈔＆西瓜卡 (Suica) 加值', checked: false },
+      { id: 'c10', category: '證件與票券', text: '各種車票（新幹線、河口湖高速巴士預訂單）', checked: false },
+      
+      { id: 'm1', category: '常備藥品與保健', text: '維他命', checked: false },
+      { id: 'm2', category: '常備藥品與保健', text: '綜合感冒藥', checked: false },
+      { id: 'm3', category: '常備藥品與保健', text: '消炎止痛藥', checked: false },
+      { id: 'm4', category: '常備藥品與保健', text: '通便藥 / 腸胃藥', checked: false },
+      { id: 'm5', category: '常備藥品與保健', text: '椰子油（雪地乾燥保濕神器）', checked: false },
+      { id: 'm6', category: '常備藥品與保健', text: '隱形眼鏡（日拋備足 12 天份）', checked: false },
+
+      { id: 'g1', category: '滑雪與生活裝備', text: '雪票夾（伸縮扣臂套或掛繩）', checked: false },
+      { id: 'g2', category: '滑雪與生活裝備', text: '運動相機（含備用電池、記憶卡、自拍桿）', checked: false },
+      { id: 'g3', category: '滑雪與生活裝備', text: '手機架（車用／桌面追劇用）', checked: false },
+      { id: 'g4', category: '滑雪與生活裝備', text: '輕便桌遊（晚上在斑尾＆河口湖民宿同樂）', checked: false },
+      { id: 'g5', category: '滑雪與生活裝備', text: '環保餐具與個人盥洗用品', checked: false },
+      { id: 'g6', category: '滑雪與生活裝備', text: '快乾毛巾', checked: false }
+    ];
+
+    // ==================== 狀態管理 ====================
+    let currentDayIndex = 0;
+    let dayMemos = JSON.parse(localStorage.getItem('jp2027_day_memos')) || {};
+    let memoSaveTimer = null;
+    let checklistItems = JSON.parse(localStorage.getItem('jp2027_checklist')) || defaultChecklist;
+    let expenses = JSON.parse(localStorage.getItem('jp2027_expenses')) || [
+      { id: 1, name: '範例：不二家 Peko 醬燒', jpy: 300 }
+    ];
+
+    // 每日住宿地點對應冬日天氣狀態與即時預報網站連結
+    const hotelWeatherMap = [
+      { icon: '☀️', city: '長野市', temp: '-3°', url: 'https://tenki.jp/forecast/3/23/4810/20201/' },
+      { icon: '❄️', city: '斑尾高原', temp: '-7°', url: 'https://tenki.jp/season/ski/3/23/4810/20206/10days.html' },
+      { icon: '❄️', city: '斑尾高原', temp: '-8°', url: 'https://tenki.jp/season/ski/3/23/4810/20206/10days.html' },
+      { icon: '🌨️', city: '斑尾高原', temp: '-6°', url: 'https://tenki.jp/season/ski/3/23/4810/20206/10days.html' },
+      { icon: '☀️', city: '斑尾高原', temp: '-5°', url: 'https://tenki.jp/season/ski/3/23/4810/20206/10days.html' },
+      { icon: '🌤️', city: '東京池袋', temp: '4°', url: 'https://tenki.jp/forecast/3/16/4410/13116/' },
+      { icon: '☀️', city: '東京池袋', temp: '5°', url: 'https://tenki.jp/forecast/3/16/4410/13116/' },
+      { icon: '☀️', city: '河口湖', temp: '2°', url: 'https://tenki.jp/forecast/3/22/4920/19430/' },
+      { icon: '☀️', city: '河口湖', temp: '1°', url: 'https://tenki.jp/forecast/3/22/4920/19430/' },
+      { icon: '🌤️', city: '河口湖', temp: '2°', url: 'https://tenki.jp/forecast/3/22/4920/19430/' },
+      { icon: '🌤️', city: '成田市', temp: '4°', url: 'https://tenki.jp/forecast/3/15/4510/12211/' },
+      { icon: '🌤️', city: '台灣', temp: '19°', url: 'https://www.cwa.gov.tw/V8/C/W/County/index.html' }
+    ];
+
+    // 類別標籤配色與圖示對應
+    const categoryStyles = {
+      '交通移動': { bg: 'bg-skySlateLight', text: 'text-skySlate', icon: 'fa-train-subway' },
+      '滑雪時光': { bg: 'bg-[#E1F0F5]', text: 'text-[#3B7A9E]', icon: 'fa-person-skiing' },
+      '逛街採買': { bg: 'bg-terracottaLight', text: 'text-terracotta', icon: 'fa-bag-shopping' },
+      '美食點心': { bg: 'bg-mustardLight', text: 'text-[#B87D24]', icon: 'fa-utensils' },
+      '景點探索': { bg: 'bg-sageLight', text: 'text-sage', icon: 'fa-camera-retro' },
+      '富士山漫遊': { bg: 'bg-[#E6ECF5]', text: 'text-[#4A6FA5]', icon: 'fa-mountain-sun' }
+    };
+
+    // ==================== 初始化與渲染邏輯 ====================
+    function initApp() {
+      renderDateSelector();
+      initDayMemoBox();
+      renderDayContent(0);
+      renderChecklist();
+      initCurrencyConverter();
+      renderExpenses();
+    }
+
+    // 初始化每日獨立備案筆記框與自動儲存監聽
+    function initDayMemoBox() {
+      const memoInput = document.getElementById('day-memo-input');
+      const memoStatus = document.getElementById('day-memo-status');
+      if (!memoInput) return;
+
+      memoInput.addEventListener('input', () => {
+        const dayKey = `day_${itineraryData[currentDayIndex].day}`;
+        dayMemos[dayKey] = memoInput.value;
+        localStorage.setItem('jp2027_day_memos', JSON.stringify(dayMemos));
+
+        // 顯示「已自動儲存」柔和提示
+        memoStatus.classList.remove('opacity-0');
+        clearTimeout(memoSaveTimer);
+        memoSaveTimer = setTimeout(() => {
+          memoStatus.classList.add('opacity-0');
+        }, 1800);
+      });
+    }
+
+    // 分頁切換
+    function switchTab(tabName) {
+      const tabs = ['itinerary', 'checklist', 'tools'];
+      tabs.forEach(t => {
+        document.getElementById(`tab-${t}`).classList.add('hidden');
+        const btn = document.getElementById(`nav-${t}`);
+        btn.classList.remove('bg-terracotta', 'text-white', 'active');
+        btn.classList.add('text-inkLight');
+      });
+
+      document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+      const activeBtn = document.getElementById(`nav-${tabName}`);
+      activeBtn.classList.remove('text-inkLight');
+      activeBtn.classList.add('bg-terracotta', 'text-white', 'active');
+
+      // 只有「每日行程」分頁顯示橫向日期膠帶
+      const dateBar = document.getElementById('date-selector-wrapper');
+      if (tabName === 'itinerary') {
+        dateBar.classList.remove('hidden');
+      } else {
+        dateBar.classList.add('hidden');
+      }
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    // 渲染橫向 12 天日期膠帶選擇器
+    function renderDateSelector() {
+      const wrapper = document.getElementById('date-selector-wrapper');
+      wrapper.innerHTML = itineraryData.map((item, idx) => {
+        const isActive = idx === currentDayIndex;
+        return `
+          <button onclick="selectDay(${idx})" id="day-pill-${idx}"
+            class="flex-shrink-0 px-4 py-2 rounded-2xl border transition-all duration-200 flex flex-col items-center min-w-[82px] ${
+              isActive 
+                ? 'bg-terracotta text-white border-terracotta shadow-sm scale-105' 
+                : 'bg-white/85 text-ink border-[#E2D8CA] hover:bg-paperDark'
+            }">
+            <span class="text-sm font-bold leading-tight whitespace-nowrap ${isActive ? 'text-white' : 'text-ink'}">${item.date} <span class="text-xs font-normal opacity-90">(${item.weekday})</span></span>
+            <span class="text-xs font-medium mt-1 whitespace-nowrap ${isActive ? 'text-white/95' : 'text-inkLight'}">${item.shortTag}</span>
+          </button>
+        `;
+      }).join('');
+    }
+
+    function selectDay(idx) {
+      currentDayIndex = idx;
+      renderDateSelector();
+      renderDayContent(idx);
+      const pill = document.getElementById(`day-pill-${idx}`);
+      if (pill) {
+        pill.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
+    }
+
+    // 渲染指定天數的總覽卡片與時間軸行程
+    function renderDayContent(idx) {
+      const data = itineraryData[idx];
+      const weather = hotelWeatherMap[idx];
+      const headerCard = document.getElementById('day-header-card');
+      const hotelMapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(data.hotelMap)}`;
+
+      headerCard.innerHTML = `
+        <div class="animate-card">
+          <div class="flex items-start justify-between gap-2.5">
+            <!-- 左側：Day 標籤與行程主標題 -->
+            <div class="min-w-0 flex-1">
+              <span class="inline-block bg-terracottaLight text-terracotta text-xs font-bold px-2.5 py-0.5 rounded-full">
+                Day ${data.day} • 2027/${data.date} (週${data.weekday})
+              </span>
+              <h2 class="font-serif text-lg font-bold text-ink mt-1.5 leading-snug">
+                ${data.title}
+              </h2>
+            </div>
+
+            <!-- 右側：清爽無框天氣狀態可點擊預報超連結 -->
+            <a href="${weather.url}" target="_blank" rel="noopener noreferrer"
+              title="點擊查看 ${weather.city} 當地天氣預報"
+              class="flex-shrink-0 flex flex-col items-center justify-center px-1.5 pt-0.5 text-center group active:scale-95 transition">
+              <span class="text-4xl leading-none select-none group-hover:scale-110 transition-transform">${weather.icon}</span>
+              <div class="text-xs font-bold text-ink mt-1.5 whitespace-nowrap group-hover:text-terracotta transition-colors">
+                ${weather.city} ${weather.temp} <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-inkLight/80 group-hover:text-terracotta"></i>
+              </div>
+            </a>
+          </div>
+
+          <div class="mt-3 pt-2.5 border-t border-dashed border-[#E6DDD0] flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-7 h-7 rounded-full bg-sageLight text-sage flex-shrink-0 flex items-center justify-center text-xs">
+                <i class="fa-solid fa-bed"></i>
+              </span>
+              <div class="truncate">
+                <div class="text-[10px] text-inkLight">今晚住宿</div>
+                <div class="text-xs font-bold text-ink truncate">${data.hotel}</div>
+              </div>
+            </div>
+            <a href="${hotelMapUrl}" target="_blank" rel="noopener noreferrer"
+              class="flex-shrink-0 bg-sageLight hover:bg-sage text-sage hover:text-white text-xs font-bold px-2.5 py-1.5 rounded-xl transition flex items-center gap-1">
+              <i class="fa-solid fa-location-dot"></i> 飯店地圖
+            </a>
+          </div>
+        </div>
+      `;
+
+      const timeline = document.getElementById('timeline-container');
+      timeline.innerHTML = data.events.map((ev, i) => {
+        const style = categoryStyles[ev.category] || { bg: 'bg-paperDark', text: 'text-inkLight', icon: 'fa-circle-dot' };
+        const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.mapQuery)}`;
+
+        return `
+          <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] animate-card" style="animation-delay: ${i * 0.04}s">
+            <!-- 時間軸左側圓點 -->
+            <span class="absolute -left-[19px] top-5 w-3 h-3 rounded-full bg-terracotta border-2 border-[#FAF6F0] shadow-xs"></span>
+            
+            <div class="flex items-center justify-between gap-2 mb-2">
+              <span class="text-sm font-mono font-bold text-ink bg-paperDark px-3 py-1 rounded-xl border border-[#E5DCD0]">
+                <i class="fa-regular fa-clock text-terracotta mr-1.5"></i>${ev.time}
+              </span>
+              <span class="text-xs font-bold px-2.5 py-1 rounded-full ${style.bg} ${style.text} flex items-center gap-1">
+                <i class="fa-solid ${style.icon}"></i>${ev.category}
+              </span>
+            </div>
+
+            <h3 class="font-bold text-lg text-ink leading-snug mb-1.5">
+              ${ev.title}
+            </h3>
+            <p class="text-[15px] text-inkLight leading-relaxed mb-3">
+              ${ev.desc}
+            </p>
+
+            <div class="flex justify-end">
+              <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 bg-paper hover:bg-terracottaLight text-ink hover:text-terracotta border border-[#DFD5C7] hover:border-terracotta/40 text-xs font-bold px-3 py-1.5 rounded-xl transition">
+                <i class="fa-solid fa-map-location-dot text-terracotta"></i>
+                <span>開啟 Google Maps</span>
+              </a>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      // 同步載入該日期的專屬備案文字
+      const memoTitle = document.getElementById('day-memo-title');
+      const memoInput = document.getElementById('day-memo-input');
+      if (memoTitle && memoInput) {
+        memoTitle.textContent = `Day ${data.day} (${data.date}) 備案與隨手記`;
+        memoInput.value = dayMemos[`day_${data.day}`] || '';
+      }
+    }
+
+    // ==================== 行前清單互動邏輯 ====================
+    function saveChecklist() {
+      localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
+      renderChecklist();
+    }
+
+    function toggleChecklistItem(id) {
+      checklistItems = checklistItems.map(item => 
+        item.id === id ? { ...item, checked: !item.checked } : item
+      );
+      saveChecklist();
+    }
+
+    function deleteChecklistItem(id) {
+      checklistItems = checklistItems.filter(item => item.id !== id);
+      saveChecklist();
+    }
+
+    document.getElementById('add-checklist-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('new-checklist-input');
+      const text = input.value.trim();
+      if (!text) return;
+      checklistItems.unshift({
+        id: 'custom_' + Date.now(),
+        category: '自訂補充清單',
+        text: text,
+        checked: false,
+        custom: true
+      });
+      input.value = '';
+      saveChecklist();
+    });
+
+    function renderChecklist() {
+      const container = document.getElementById('checklist-categories-container');
+      const total = checklistItems.length;
+      const done = checklistItems.filter(i => i.checked).length;
+      const pct = total === 0 ? 0 : Math.round((done / total) * 100);
+
+      document.getElementById('checklist-progress-text').textContent = `${done} / ${total} (${pct}%)`;
+      document.getElementById('checklist-progress-bar').style.width = `${pct}%`;
+
+      const categories = [...new Set(checklistItems.map(i => i.category))];
+      
+      container.innerHTML = categories.map(cat => {
+        const items = checklistItems.filter(i => i.category === cat);
+        return `
+          <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
+            <h3 class="font-serif font-bold text-sm text-ink mb-2.5 pb-1.5 border-b border-dashed border-[#E5DCD0] flex items-center justify-between">
+              <span><i class="fa-solid fa-bookmark text-terracotta mr-1.5 text-xs"></i>${cat}</span>
+              <span class="text-xs font-sans font-normal text-inkLight">${items.filter(i=>i.checked).length}/${items.length}</span>
+            </h3>
+            <ul class="space-y-2">
+              ${items.map(item => `
+                <li class="flex items-center justify-between gap-2 p-2 rounded-xl transition ${item.checked ? 'bg-paper/60' : 'hover:bg-paper'}">
+                  <label class="flex items-center gap-3 flex-1 cursor-pointer select-none">
+                    <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleChecklistItem('${item.id}')"
+                      class="w-5 h-5 rounded-md accent-sage cursor-pointer">
+                    <span class="text-sm ${item.checked ? 'line-through text-[#A69688]' : 'text-ink'}">${item.text}</span>
+                  </label>
+                  ${item.custom ? `
+                    <button onclick="deleteChecklistItem('${item.id}')" class="text-xs text-inkLight hover:text-terracotta px-1.5 py-1">
+                      <i class="fa-solid fa-trash-can"></i>
+                    </button>
+                  ` : ''}
+                </li>
+              `).join('')}
+            </ul>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function resetChecklistConfirm() {
+      const modal = document.getElementById('custom-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      document.getElementById('modal-cancel').onclick = () => {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+      document.getElementById('modal-confirm').onclick = () => {
+        checklistItems = checklistItems.map(i => ({ ...i, checked: false }));
+        saveChecklist();
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      };
+    }
+
+    // ==================== 旅遊工具：匯率與記帳邏輯 ====================
+    function initCurrencyConverter() {
+      const jpyInput = document.getElementById('jpy-input');
+      const rateInput = document.getElementById('exchange-rate');
+
+      const updateConversion = () => {
+        const jpy = parseFloat(jpyInput.value) || 0;
+        const rate = parseFloat(rateInput.value) || 0.215;
+        const twd = Math.round(jpy * rate);
+        document.getElementById('twd-output').textContent = twd.toLocaleString();
+        renderExpenses();
+      };
+
+      jpyInput.addEventListener('input', updateConversion);
+      rateInput.addEventListener('input', updateConversion);
+    }
+
+    function setQuickJpy(amount) {
+      const jpyInput = document.getElementById('jpy-input');
+      jpyInput.value = amount;
+      jpyInput.dispatchEvent(new Event('input'));
+    }
+
+    document.getElementById('expense-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const nameInput = document.getElementById('expense-name');
+      const amountInput = document.getElementById('expense-amount');
+      const name = nameInput.value.trim();
+      const jpy = parseInt(amountInput.value, 10);
+
+      if (!name || isNaN(jpy) || jpy <= 0) return;
+
+      expenses.unshift({ id: Date.now(), name, jpy });
+      localStorage.setItem('jp2027_expenses', JSON.stringify(expenses));
+      nameInput.value = '';
+      amountInput.value = '';
+      renderExpenses();
+    });
+
+    function deleteExpense(id) {
+      expenses = expenses.filter(ex => ex.id !== id);
+      localStorage.setItem('jp2027_expenses', JSON.stringify(expenses));
+      renderExpenses();
+    }
+
+    function renderExpenses() {
+      const list = document.getElementById('expense-list');
+      const rate = parseFloat(document.getElementById('exchange-rate')?.value) || 0.215;
+      const totalJpy = expenses.reduce((sum, item) => sum + item.jpy, 0);
+      const totalTwd = Math.round(totalJpy * rate);
+
+      document.getElementById('expense-total-jpy').textContent = totalJpy.toLocaleString();
+      document.getElementById('expense-total-twd').textContent = totalTwd.toLocaleString();
+
+      if (expenses.length === 0) {
+        list.innerHTML = `<li class="py-4 text-center text-xs text-inkLight">尚未紀錄任何花費，開始記下戰利品吧！</li>`;
+        return;
+      }
+
+      list.innerHTML = expenses.map(item => `
+        <li class="py-2.5 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-medium text-ink truncate">${item.name}</div>
+            <div class="text-[11px] text-inkLight">約台幣 $${Math.round(item.jpy * rate).toLocaleString()}</div>
+          </div>
+          <div class="flex items-center gap-2.5 flex-shrink-0">
+            <span class="font-bold text-ink font-mono">¥${item.jpy.toLocaleString()}</span>
+            <button onclick="deleteExpense(${item.id})" class="text-xs text-inkLight hover:text-terracotta p-1">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </li>
+      `).join('');
+    }
+
+    // 啟動應用程式
+    window.addEventListener('DOMContentLoaded', initApp);
+  </script>
+</body>
+</html>
