@@ -2904,61 +2904,71 @@
         label: '好看',
         nominatimKeywords: ['自然景觀', '觀景台', '步道', '瀑布'],
         overpassFilter: `
-          node["natural"~"peak|waterfall|spring|cliff|cave_entrance|beach|hot_spring"](around:4000,LAT,LNG);
-          node["tourism"~"viewpoint"](around:4000,LAT,LNG);
-          node["leisure"~"nature_reserve"](around:4000,LAT,LNG);
+          nwr["natural"~"peak|waterfall|spring|cliff|cave_entrance|beach|hot_spring"](around:4000,LAT,LNG);
+          nwr["tourism"~"viewpoint"](around:4000,LAT,LNG);
+          nwr["leisure"~"nature_reserve"](around:4000,LAT,LNG);
         `,
         fallbackPlaces: [
-          { name: '河口湖北岸・逆富士絕景步道', sub: '自然景觀 • 湖面倒映富士山經典視角', distText: '預設推薦', mapQuery: 'Lake Kawaguchi North Shore' },
-          { name: '山中湖・平野之濱', sub: '自然景觀 • 清晨白雪富士與天鵝湖畔', distText: '預設推薦', mapQuery: 'Hirano Beach Yamanakako' },
-          { name: '忍野八海・湧泉群', sub: '自然景觀 • 富士山雪水融化清澈湧池', distText: '預設推薦', mapQuery: 'Oshino Hakkai' },
-          { name: '天上山公園・富士山全景纜車觀景台', sub: '自然觀景 • 360 度俯瞰河口湖與富士山', distText: '預設推薦', mapQuery: 'Mt. Fuji Panoramic Ropeway' },
-          { name: '大石公園・自然花海湖岸', sub: '自然景觀 • 湖畔四季花草與壯闊山景', distText: '預設推薦', mapQuery: 'Oishi Park Kawaguchiko' }
+          { name: '河口湖北岸富士山觀景步道', sub: '湖面倒映逆富士 • 絕美自然景觀', distText: '預設推薦', mapQuery: '河口湖北岸 富士山' },
+          { name: '忍野八海天然湧泉群', sub: '富士山雪水湧泉 • 清澈見底池塘', distText: '預設推薦', mapQuery: '忍野八海' },
+          { name: '山中湖 平野之濱湖畔', sub: '開闊山湖自然景致 • 晨間天鵝相伴', distText: '預設推薦', mapQuery: '山中湖 平野之濱' },
+          { name: '新倉山淺間公園觀景台', sub: '俯瞰富士山與富士吉田山谷全景', distText: '預設推薦', mapQuery: '新倉山淺間公園' },
+          { name: '白絲瀑布（白糸の滝）', sub: '富士山融雪傾瀉而成的天然絹絲瀑布', distText: '預設推薦', mapQuery: '白糸の滝 富士宮' }
         ]
       },
       buy: {
         label: '好買',
-        nominatimKeywords: ['超市', '藥妝', '商店'],
-        overpassFilter: `node["shop"~"supermarket|chemist|cosmetics|variety_store|gift|clothes|shoes|convenience|department_store"](around:2000,LAT,LNG);`,
+        nominatimKeywords: ['超市', '藥妝', '商場'],
+        overpassFilter: `
+          node["shop"~"supermarket|convenience|chemist|cosmetics|variety_store|mall|department_store|clothes|shoes|gift"](around:2000,LAT,LNG);
+        `,
         fallbackPlaces: [
-          { name: '唐吉軻德 驚安殿堂', sub: '零食伴手禮、藥妝雜貨一站式掃貨', distText: '預設推薦', mapQuery: 'Don Quijote Ikebukuro' },
-          { name: '松本清藥妝店', sub: '日本必買常備藥品、美妝保養與免稅優惠', distText: '預設推薦', mapQuery: 'Matsumoto Kiyoshi Ikebukuro' },
-          { name: 'BIC CAMERA 電器旗艦店', sub: '家電、相機配件、玩具模型與免稅購物', distText: '預設推薦', mapQuery: 'Bic Camera Ikebukuro' },
-          { name: 'LOFT 生活雜貨館', sub: '日本文具手帳、創意小物與季節選品', distText: '預設推薦', mapQuery: 'Ikeburo Loft' },
-          { name: 'Standard Products / DAISO', sub: '高質感日系居家選物與平價好物', distText: '預設推薦', mapQuery: 'Standard Products Shibuya' }
+          { name: '唐吉軻德 池袋東口站前店', sub: '24小時營業 • 零食藥妝伴手禮一次掃貨', distText: '預設推薦', mapQuery: '唐吉軻德 池袋東口站前店' },
+          { name: 'BicCamera 池袋本店', sub: '家電相機與生活選物 • 享旅客免稅優惠', distText: '預設推薦', mapQuery: 'BicCamera 池袋本店' },
+          { name: '松本清 池袋東口店', sub: '人氣日本藥妝保養品與常備保健品', distText: '預設推薦', mapQuery: '松本清 池袋東口店' },
+          { name: 'Standard Products 澀谷 Mark City', sub: '大創質感生活選物品牌 • 簡約日系雜貨', distText: '預設推薦', mapQuery: 'Standard Products 澀谷 Mark City' },
+          { name: '成田 AEON 購物中心', sub: '大型連鎖超市與服飾雜貨 • 回國前最後補貨', distText: '預設推薦', mapQuery: 'AEON Mall Narita' }
         ]
       },
       play: {
         label: '好玩',
-        nominatimKeywords: ['公園', '博物館', '遊樂場'],
+        nominatimKeywords: ['公園', '博物館', '美術館', '遊樂場', '水族館', '動物園', '寺廟', '神社'],
         overpassFilter: `
-          node["leisure"~"park|garden|playground|amusement_arcade"](around:3000,LAT,LNG);
-          node["tourism"~"museum|gallery|theme_park|aquarium|zoo|attraction"](around:3000,LAT,LNG);
-          node["historic"~"temple|shrine|castle|memorial"](around:3000,LAT,LNG);
+          nwr["leisure"~"park|garden|playground|amusement_arcade|water_park"](around:3000,LAT,LNG);
+          nwr["tourism"~"museum|gallery|theme_park|aquarium|zoo|attraction"](around:3000,LAT,LNG);
+          nwr["amenity"~"place_of_worship|arts_centre|planetarium"](around:3000,LAT,LNG);
+          nwr["historic"~"temple|shrine|castle|memorial|monument"](around:3000,LAT,LNG);
         `,
         fallbackPlaces: [
-          { name: '陽光水族館 (Sunshine Aquarium)', sub: '博物館水族館 • 屋頂天空企鵝與夢幻水母', distText: '預設推薦', mapQuery: 'Sunshine Aquarium' },
-          { name: '南池袋公園', sub: '人文公園 • 大片草皮與人氣景觀咖啡廳', distText: '預設推薦', mapQuery: 'Minami-Ikebukuro Park' },
-          { name: '河口湖音樂盒之森美術館', sub: '人文美術館 • 歐風庭園與自動演奏樂器', distText: '預設推薦', mapQuery: 'Kawaguchiko Music Forest Museum' },
-          { name: '富士急樂園 (Fuji-Q Highland)', sub: '主題遊樂場 • 刺激設施與限定伴手禮', distText: '預設推薦', mapQuery: 'Fuji-Q Highland' },
-          { name: '上野恩賜公園＆國立博物館群', sub: '人文公園博物館 • 文化設施與林蔭大道', distText: '預設推薦', mapQuery: 'Ueno Park' }
+          { name: '河口湖音樂盒之森美術館', sub: '歐風童話庭園與自動演奏樂器博物館', distText: '預設推薦', mapQuery: '河口湖音樂盒之森美術館' },
+          { name: '富士急樂園', sub: '富士山腳下經典遊樂場與主題園區', distText: '預設推薦', mapQuery: '富士急樂園' },
+          { name: '上野恩賜公園', sub: '博物館與美術館林立的東京人氣文化公園', distText: '預設推薦', mapQuery: '上野恩賜公園' },
+          { name: '陽光水族館（Sunshine Aquarium）', sub: '池袋高空都市型水族館 • 親子同樂推薦', distText: '預設推薦', mapQuery: '陽光水族館 池袋' },
+          { name: '成田山新勝寺＆成田山公園', sub: '千年歷史古剎參拜與廣闊日式庭園公園', distText: '預設推薦', mapQuery: '成田山新勝寺' }
         ]
       }
     };
+
     async function fetchNominatimBackupPlaces(lat, lng, categoryKey) {
       const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
-      const areaPrefix = choiceState.areaLabel || '';
-      const delta = 0.035;
-      const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
+      const areaPrefix = (choiceState.areaLabel || '').replace(/^緯度.*$/, '').trim();
       const seen = new Set();
       const results = [];
 
-      const requests = (meta.nominatimKeywords || [meta.label]).map(async (kw) => {
-        const q = `${areaPrefix} ${kw}`.trim();
-        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&viewbox=${viewbox}&limit=8&accept-language=zh-TW`;
-        const res = await fetch(url);
-        if (!res.ok) return [];
-        return await res.json();
+      const requests = meta.nominatimKeywords.map(async (kw) => {
+        const q = areaPrefix ? `${areaPrefix} ${kw}` : kw;
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=8&accept-language=zh-TW`;
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 3500);
+        try {
+          const res = await fetch(url, { signal: controller.signal });
+          clearTimeout(timer);
+          if (!res.ok) return [];
+          return await res.json();
+        } catch (e) {
+          clearTimeout(timer);
+          return [];
+        }
       });
 
       const settled = await Promise.allSettled(requests);
@@ -2966,12 +2976,13 @@
         if (s.status !== 'fulfilled' || !Array.isArray(s.value)) continue;
         for (const item of s.value) {
           const rawName = (item.name || (item.display_name || '').split(',')[0] || '').trim();
-          if (!rawName || seen.has(rawName) || rawName === areaPrefix) continue;
+          const normName = rawName.replace(/\s+/g, '').toLowerCase();
+          if (!rawName || seen.has(normName) || rawName === areaPrefix) continue;
           const pLat = parseFloat(item.lat);
           const pLng = parseFloat(item.lon);
           const meters = calcDistanceMeters(lat, lng, pLat, pLng);
           if (meters > 8000) continue;
-          seen.add(rawName);
+          seen.add(normName);
           results.push({
             name: rawName,
             sub: `周邊${meta.label}推薦`,
@@ -2993,7 +3004,7 @@
         .replace(/LAT/g, lat.toFixed(6))
         .replace(/LNG/g, lng.toFixed(6));
 
-      const query = `[out:json][timeout:5];(${bodyFilter});out body 35;`;
+      const query = `[out:json][timeout:5];(${bodyFilter});out center 40;`;
       const endpoints = [
         'https://overpass.kumi.systems/api/interpreter',
         'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
@@ -3007,13 +3018,14 @@
           const rawName = tags['name:zh-Hant'] || tags['name:zh'] || tags.name || tags['name:ja'] || tags['name:en'];
           if (!rawName) continue;
           const cleanName = rawName.trim();
-          if (seenNames.has(cleanName)) continue;
+          const normName = cleanName.replace(/\s+/g, '').toLowerCase();
+          if (seenNames.has(normName)) continue;
 
           const pLat = el.lat ?? el.center?.lat;
           const pLng = el.lon ?? el.center?.lon;
           if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
 
-          seenNames.add(cleanName);
+          seenNames.add(normName);
           const meters = calcDistanceMeters(lat, lng, pLat, pLng);
           const subType = translateOsmTag(tags);
           const street = tags['addr:street'] ? ` • ${tags['addr:street']}` : '';
@@ -3034,7 +3046,7 @@
 
       const overpassAttempts = endpoints.map(async (endpoint) => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3800);
+        const timer = setTimeout(() => controller.abort(), 4200);
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
@@ -3054,17 +3066,32 @@
         }
       });
 
-      const nominatimAttempt = (async () => {
-        const res = await fetchNominatimBackupPlaces(lat, lng, categoryKey);
-        if (!res || res.length === 0) throw new Error('nominatim empty');
-        return res;
-      })();
+      const nominatimAttempt = fetchNominatimBackupPlaces(lat, lng, categoryKey).catch(() => []);
 
+      // 優先等待 Overpass（含公園多邊形區域中心點），若不足 5 筆再與 Nominatim 合併去重湊滿 5 筆
+      let overpassResult = [];
       try {
-        return await Promise.any([...overpassAttempts, nominatimAttempt]);
+        overpassResult = await Promise.any(overpassAttempts);
       } catch (e) {
-        return [];
+        overpassResult = [];
       }
+
+      if (overpassResult.length >= 5) {
+        return overpassResult.slice(0, 5);
+      }
+
+      const backupResult = await nominatimAttempt;
+      const merged = [...overpassResult];
+      const seenMerged = new Set(merged.map((m) => m.name.replace(/\s+/g, '').toLowerCase()));
+      for (const item of backupResult) {
+        const norm = item.name.replace(/\s+/g, '').toLowerCase();
+        if (!seenMerged.has(norm)) {
+          seenMerged.add(norm);
+          merged.push(item);
+        }
+      }
+      merged.sort((a, b) => a.meters - b.meters);
+      return merged.slice(0, 5);
     }
 
     function calcDistanceMeters(lat1, lon1, lat2, lon2) {
@@ -3132,9 +3159,15 @@
         nature_reserve: '自然生態保護區',
         playground: '親子遊樂場',
         amusement_arcade: '遊樂場設施',
+        water_park: '水上遊樂園',
         cinema: '電影院娛樂',
+        place_of_worship: '寺廟／神社巡禮',
+        arts_centre: '藝文活動中心',
+        planetarium: '天文館展覽',
         temple: '歷史寺廟巡禮',
-        shrine: '在地神社參拜'
+        shrine: '在地神社參拜',
+        castle: '歷史城堡古蹟',
+        memorial: '歷史紀念館'
       };
       const key = tags.natural || tags.amenity || tags.shop || tags.leisure || tags.tourism || tags.historic;
       return typeMap[key] || '在地特色地點';
