@@ -852,8 +852,8 @@
             </button>
             <button type="button" data-cat="walk" onclick="selectChoiceCategory('walk')"
               class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
-              <i class="fa-solid fa-person-walking text-sm mb-1"></i>
-              <span>好逛</span>
+              <i class="fa-solid fa-mountain-sun text-sm mb-1"></i>
+              <span>好看</span>
             </button>
             <button type="button" data-cat="buy" onclick="selectChoiceCategory('buy')"
               class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
@@ -862,7 +862,7 @@
             </button>
             <button type="button" data-cat="play" onclick="selectChoiceCategory('play')"
               class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
-              <i class="fa-solid fa-ticket text-sm mb-1"></i>
+              <i class="fa-solid fa-landmark text-sm mb-1"></i>
               <span>好玩</span>
             </button>
           </div>
@@ -2901,19 +2901,19 @@
         ]
       },
       walk: {
-        label: '好逛',
-        nominatimKeywords: ['公園', '百貨', '商圈'],
+        label: '好看',
+        nominatimKeywords: ['自然景觀', '觀景台', '步道', '瀑布'],
         overpassFilter: `
-          node["leisure"~"park|garden"](around:2500,LAT,LNG);
-          node["tourism"~"museum|gallery|viewpoint"](around:2500,LAT,LNG);
-          node["shop"~"mall|department_store"](around:2500,LAT,LNG);
+          node["natural"~"peak|waterfall|spring|cliff|cave_entrance|beach|hot_spring"](around:4000,LAT,LNG);
+          node["tourism"~"viewpoint"](around:4000,LAT,LNG);
+          node["leisure"~"nature_reserve"](around:4000,LAT,LNG);
         `,
         fallbackPlaces: [
-          { name: 'Sunshine City 太陽城', sub: '超大型複合商場 • 水族館與展望台好逛整天', distText: '預設推薦', mapQuery: 'Sunshine City Ikebukuro' },
-          { name: '南池袋公園', sub: '大片綠地草皮與人氣景觀咖啡廳', distText: '預設推薦', mapQuery: 'Minami-Ikebukuro Park' },
-          { name: '西武池袋本店', sub: '車站直通大型百貨 • 地下美食街超好逛', distText: '預設推薦', mapQuery: 'Seibu Ikebukuro' },
-          { name: '神樂坂石板小巷', sub: '充滿日法風情的散步街道與特色小店', distText: '預設推薦', mapQuery: 'Kagurazaka' },
-          { name: '上野恩賜公園', sub: '美術館、動物園與寬闊林蔭散步大道', distText: '預設推薦', mapQuery: 'Ueno Park' }
+          { name: '河口湖北岸・逆富士絕景步道', sub: '自然景觀 • 湖面倒映富士山經典視角', distText: '預設推薦', mapQuery: 'Lake Kawaguchi North Shore' },
+          { name: '山中湖・平野之濱', sub: '自然景觀 • 清晨白雪富士與天鵝湖畔', distText: '預設推薦', mapQuery: 'Hirano Beach Yamanakako' },
+          { name: '忍野八海・湧泉群', sub: '自然景觀 • 富士山雪水融化清澈湧池', distText: '預設推薦', mapQuery: 'Oshino Hakkai' },
+          { name: '天上山公園・富士山全景纜車觀景台', sub: '自然觀景 • 360 度俯瞰河口湖與富士山', distText: '預設推薦', mapQuery: 'Mt. Fuji Panoramic Ropeway' },
+          { name: '大石公園・自然花海湖岸', sub: '自然景觀 • 湖畔四季花草與壯闊山景', distText: '預設推薦', mapQuery: 'Oishi Park Kawaguchiko' }
         ]
       },
       buy: {
@@ -2930,18 +2930,18 @@
       },
       play: {
         label: '好玩',
-        nominatimKeywords: ['景點', '寺廟', '遊樂'],
+        nominatimKeywords: ['公園', '博物館', '遊樂場'],
         overpassFilter: `
-          node["tourism"~"attraction|theme_park|aquarium|zoo|viewpoint"](around:3000,LAT,LNG);
-          node["amenity"~"cinema|theatre|arcade"](around:3000,LAT,LNG);
+          node["leisure"~"park|garden|playground|amusement_arcade"](around:3000,LAT,LNG);
+          node["tourism"~"museum|gallery|theme_park|aquarium|zoo|attraction"](around:3000,LAT,LNG);
           node["historic"~"temple|shrine|castle|memorial"](around:3000,LAT,LNG);
         `,
         fallbackPlaces: [
-          { name: '陽光水族館 (Sunshine Aquarium)', sub: '屋頂天空企鵝與夢幻水母空間 • 親子必玩', distText: '預設推薦', mapQuery: 'Sunshine Aquarium' },
-          { name: '萬代南夢宮 Cross Store', sub: '超大型扭蛋專賣店與人氣動漫體驗區', distText: '預設推薦', mapQuery: 'Bandai Namco Cross Store Tokyo' },
-          { name: 'SKY CIRCUS 陽光 60 展望台', sub: '360 度俯瞰東京市景與遠眺富士山', distText: '預設推薦', mapQuery: 'Sunshine 60 Observatory' },
-          { name: 'ROUND1 運動遊樂中心', sub: '保齡球、夾娃娃機與全家同樂遊戲機台', distText: '預設推薦', mapQuery: 'Round1 Ikebukuro' },
-          { name: '鬼子母神堂＆懷舊駄菓子屋', sub: '百年參道散策與日本最古老傳統零食店', distText: '預設推薦', mapQuery: 'Kishimojindo Temple' }
+          { name: '陽光水族館 (Sunshine Aquarium)', sub: '博物館水族館 • 屋頂天空企鵝與夢幻水母', distText: '預設推薦', mapQuery: 'Sunshine Aquarium' },
+          { name: '南池袋公園', sub: '人文公園 • 大片草皮與人氣景觀咖啡廳', distText: '預設推薦', mapQuery: 'Minami-Ikebukuro Park' },
+          { name: '河口湖音樂盒之森美術館', sub: '人文美術館 • 歐風庭園與自動演奏樂器', distText: '預設推薦', mapQuery: 'Kawaguchiko Music Forest Museum' },
+          { name: '富士急樂園 (Fuji-Q Highland)', sub: '主題遊樂場 • 刺激設施與限定伴手禮', distText: '預設推薦', mapQuery: 'Fuji-Q Highland' },
+          { name: '上野恩賜公園＆國立博物館群', sub: '人文公園博物館 • 文化設施與林蔭大道', distText: '預設推薦', mapQuery: 'Ueno Park' }
         ]
       }
     };
@@ -3123,13 +3123,21 @@
         theme_park: '主題遊樂園',
         aquarium: '水族館體驗',
         zoo: '動物園',
-        viewpoint: '絕佳觀景台',
+        viewpoint: '自然觀景台',
+        peak: '自然山岳景觀',
+        waterfall: '自然瀑布景觀',
+        spring: '天然湧泉景觀',
+        hot_spring: '天然溫泉景地',
+        beach: '湖畔／海濱自然景觀',
+        nature_reserve: '自然生態保護區',
+        playground: '親子遊樂場',
+        amusement_arcade: '遊樂場設施',
         cinema: '電影院娛樂',
         temple: '歷史寺廟巡禮',
         shrine: '在地神社參拜'
       };
-      const key = tags.amenity || tags.shop || tags.leisure || tags.tourism || tags.historic;
-      return typeMap[key] || '在地特色店家';
+      const key = tags.natural || tags.amenity || tags.shop || tags.leisure || tags.tourism || tags.historic;
+      return typeMap[key] || '在地特色地點';
     }
 
     async function reverseGeocodeArea(lat, lng) {
