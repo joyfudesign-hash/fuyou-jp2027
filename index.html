@@ -9,8 +9,8 @@
   <meta name="apple-mobile-web-app-title" content="傅游之家旅遊手帳" />
   <meta name="theme-color" content="#EFE6D8" />
   <!-- 設定加入手機主畫面時的專屬 App 圖示與網頁小圖示 -->
-  <link rel="apple-touch-icon" href="icon-v2.png" />
-  <link rel="icon" type="image/png" href="icon-v2.png" />
+  <link rel="apple-touch-icon" href="icon-v2.jpg" />
+  <link rel="icon" type="image/jpeg" href="icon-v2.jpg" />
   <title>傅游之家日本旅遊手帳</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 載入日系手帳感字體：Noto Serif TC (標題) 與 Noto Sans TC (內文) -->
@@ -53,7 +53,7 @@
   <style>
     /* 手帳方眼紙背景紋理 */
     body {
-      background-color: #E6DDD0;
+      background-color: #241914;
       color: #4A3B32;
       -webkit-tap-highlight-color: transparent;
     }
@@ -227,6 +227,16 @@
       height: auto;
       touch-action: manipulation;
     }
+    @keyframes diceTumble {
+      0% { transform: rotate(0deg) scale(1); }
+      25% { transform: rotate(-18deg) scale(1.14) translateY(-3px); }
+      50% { transform: rotate(16deg) scale(1.08) translateY(1px); }
+      75% { transform: rotate(-10deg) scale(1.12) translateY(-2px); }
+      100% { transform: rotate(0deg) scale(1); }
+    }
+    .dice-rolling {
+      animation: diceTumble 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+    }
     /* ==================== 暗色系靜謐冬夜深藍手帳主題（多層次景深＋暖金冷暖撞色） ==================== */
     body.dark-theme {
       /* 第 1 層：最外層桌面背景（極深墨藍） */
@@ -347,9 +357,9 @@
       background-color: #2D466E !important;
     }
     #notebook-header.weather-globe-expanded {
-      height: 100dvh;
       height: 100vh;
-      padding-bottom: calc(46px + env(safe-area-inset-bottom));
+      height: 100dvh;
+      padding-bottom: calc(96px + env(safe-area-inset-bottom));
       display: flex;
       flex-direction: column;
       justify-content: flex-end;
@@ -378,12 +388,12 @@
       transform: translateX(-50%) scale(0.92);
     }
     #notebook-header.weather-globe-expanded .header-stitch-divider {
-      bottom: calc(36px + env(safe-area-inset-bottom));
+      bottom: calc(74px + env(safe-area-inset-bottom));
     }
     #notebook-header.weather-globe-expanded .header-stitch-pull-btn {
-      bottom: calc(27px + env(safe-area-inset-bottom));
-      width: 40px;
-      height: 24px;
+      bottom: calc(64px + env(safe-area-inset-bottom));
+      width: 44px;
+      height: 26px;
       background: rgba(250, 246, 240, 0.96);
     }
     #bottom-nav-bar {
@@ -399,7 +409,7 @@
     }
   </style>
 </head>
-<body class="min-h-screen flex justify-center font-sans antialiased bg-[#EFE6D8] sm:bg-[#E6DDD0]">
+<body class="min-h-screen flex justify-center font-sans antialiased bg-[#241914]">
 
   <!-- 手機版核心容器（桌面版置中顯示如同一本隨身手帳） -->
   <div class="w-full max-w-[480px] min-h-screen notebook-bg shadow-2xl relative flex flex-col sm:border-x sm:border-[#DFD5C7]">
@@ -417,10 +427,57 @@
 
       <div class="flex items-center justify-between gap-2 pt-1 relative z-[4]">
         <div class="flex items-center gap-3 min-w-0 flex-1">
-          <!-- 放大後的最左側圓角 App 小圖示（無白邊、無傾斜） -->
-          <img src="icon-v2.png" alt="傅游之家 2027"
-               onerror="this.style.display='none'"
-               class="w-[68px] h-[68px] rounded-2xl object-cover shadow-card border border-[#DFD5C7] flex-shrink-0" />
+          <!-- 左上角專屬 2027 富士山雪人滑雪徽章（優先載入 icon-v2.jpg，預覽環境無本機圖檔時無縫切換同款插畫） -->
+          <div class="w-[68px] h-[68px] rounded-2xl shadow-card border border-[#DFD5C7] flex-shrink-0 overflow-hidden bg-[#FFF2DF] relative">
+            <img src="icon-v2.jpg" alt="2027 傅游之家日本旅遊手帳"
+              class="w-full h-full object-cover"
+              onerror="this.style.display='none'; this.nextElementSibling.classList.remove('hidden');" />
+            <svg class="w-full h-full hidden" viewBox="0 0 120 120" fill="none" aria-label="2027 富士山雪人滑雪徽章">
+              <defs>
+                <linearGradient id="iconSky2027" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#FCE7C8"/>
+                  <stop offset="55%" stop-color="#FDE3D2"/>
+                  <stop offset="100%" stop-color="#FFF8F0"/>
+                </linearGradient>
+                <linearGradient id="iconFuji2027" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stop-color="#9EB8D4"/>
+                  <stop offset="100%" stop-color="#7697BA"/>
+                </linearGradient>
+              </defs>
+              <!-- 暖陽雲彩天空背景 -->
+              <rect width="120" height="120" fill="url(#iconSky2027)"/>
+              <ellipse cx="26" cy="48" rx="22" ry="10" fill="#F8C8C4" opacity="0.55"/>
+              <ellipse cx="98" cy="46" rx="22" ry="11" fill="#F8C8C4" opacity="0.55"/>
+              <!-- 2027 與兩側愛心 -->
+              <path d="M18 22 C15 17, 10 19, 12 24 C14 27, 19 30, 19 30 C19 30, 22 25, 22 21 C22 17, 18 17, 18 22 Z" fill="#C94A4A" stroke="#4A3224" stroke-width="1.3"/>
+              <text x="60" y="29" text-anchor="middle" fill="#4A3224" font-size="22" font-weight="900" font-family="sans-serif" letter-spacing="0.5">2027</text>
+              <path d="M101 21 C101 16, 97 16, 97 20 C97 24, 100 29, 100 29 C100 29, 105 26, 107 23 C109 18, 104 16, 101 21 Z" fill="#C94A4A" stroke="#4A3224" stroke-width="1.3"/>
+              <!-- 富士山山體與白雪 -->
+              <path d="M4 94 L46 42 Q60 36 74 42 L116 94 Z" fill="url(#iconFuji2027)" stroke="#4A3B32" stroke-width="1.5" stroke-linejoin="round"/>
+              <path d="M46 42 Q60 36 74 42 L83 56 L75 53 L68 59 L60 53 L52 59 L45 53 L37 56 Z" fill="#FFFFFF" stroke="#4A3B32" stroke-width="1.3" stroke-linejoin="round"/>
+              <!-- 雪地與松樹 -->
+              <path d="M0 90 Q60 84 120 90 V120 H0 Z" fill="#F8FAFC"/>
+              <path d="M12 92 L18 72 L24 92 Z M100 91 L108 66 L116 91 Z" fill="#5A8569" stroke="#3F5E4A" stroke-width="1.2" stroke-linejoin="round"/>
+              <!-- 紅藍雙雪板 -->
+              <rect x="28" y="54" width="6.5" height="58" rx="3.2" transform="rotate(-3 28 54)" fill="#D45A4A" stroke="#4A3224" stroke-width="1.4"/>
+              <rect x="37" y="53" width="6.5" height="58" rx="3.2" transform="rotate(-2 37 53)" fill="#6FA4C4" stroke="#4A3224" stroke-width="1.4"/>
+              <!-- 戴紅毛帽與紅圍巾的小雪人 -->
+              <circle cx="65" cy="96" r="14" fill="#FFFFFF" stroke="#4A3224" stroke-width="1.5"/>
+              <circle cx="65" cy="76" r="10.5" fill="#FFFFFF" stroke="#4A3224" stroke-width="1.5"/>
+              <!-- 紅毛帽 -->
+              <path d="M55 71 C56 61, 74 61, 75 71 Z" fill="#C94A4A" stroke="#4A3224" stroke-width="1.4"/>
+              <circle cx="72" cy="61" r="2.6" fill="#FFFFFF" stroke="#4A3224" stroke-width="1.2"/>
+              <!-- 表情與紅圍巾 -->
+              <circle cx="62" cy="75" r="1.3" fill="#4A3224"/>
+              <circle cx="69" cy="75" r="1.3" fill="#4A3224"/>
+              <path d="M65 77 L71 78.5 L65 80 Z" fill="#E68A3E"/>
+              <rect x="56" y="84" width="18" height="4.5" rx="2" fill="#C94A4A" stroke="#4A3224" stroke-width="1.3"/>
+              <rect x="68" y="87" width="4.5" height="9" rx="1.5" fill="#C94A4A" stroke="#4A3224" stroke-width="1.3"/>
+              <!-- 旅人後背包 -->
+              <rect x="78" y="92" width="14" height="19" rx="5" fill="#D9A86C" stroke="#4A3224" stroke-width="1.4"/>
+              <rect x="81" y="101" width="9" height="8" rx="2.5" fill="#6F8FA3" stroke="#4A3224" stroke-width="1.2"/>
+            </svg>
+          </div>
           <div class="min-w-0 flex-1">
             <div class="flex items-center gap-1 text-[11px] font-medium text-terracotta tracking-wider">
               <i class="fa-regular fa-snowflake"></i>
@@ -450,7 +507,7 @@
       </div>
 
       <!-- 分頁 1 專屬：12 天橫向日期膠帶選擇器 -->
-      <div id="date-selector-wrapper" class="mt-3.5 -mx-4 px-4 overflow-x-auto no-scrollbar flex gap-2.5 pb-2 relative z-[4]">
+      <div id="date-selector-wrapper" class="mt-3 -mx-4 px-4 overflow-x-auto no-scrollbar flex gap-2 pb-1.5 relative z-[4]">
         <!-- 由 JS 動態生成 12 天日期標籤 -->
       </div>
 
@@ -716,114 +773,95 @@
                 <i class="fa-solid fa-dice"></i>
               </span>
               <div class="min-w-0">
-                <h2 class="font-serif font-bold text-base text-ink truncate">池袋周邊・選擇障礙救星</h2>
-                <p class="text-[11px] text-inkLight truncate">目前定位：東京池袋車站周邊</p>
+                <h2 id="choice-header-title" class="font-serif font-bold text-base text-ink truncate">選擇障礙救星</h2>
+                <div class="flex items-center gap-1.5 text-[11px] text-inkLight">
+                  <span id="choice-location-text" class="truncate">尚未定位・點擊右側抓取所在地</span>
+                  <button type="button" id="choice-relocate-btn" onclick="locateAndFetchChoices(true)" title="重新抓取目前位置"
+                    class="inline-flex items-center gap-0.5 text-terracotta font-bold hover:underline flex-shrink-0 cursor-pointer">
+                    <i id="choice-relocate-icon" class="fa-solid fa-location-crosshairs"></i>
+                    <span>定位</span>
+                  </button>
+                </div>
               </div>
             </div>
-            <div class="flex items-center gap-2.5 flex-shrink-0">
-              <!-- 無外框立體感 3D 骰子展示圖示（頂面＋左右雙側面三面透視） -->
-              <svg class="w-11 h-11 flex-shrink-0 drop-shadow-sm" viewBox="0 0 48 48" fill="none" aria-label="立體骰子">
-                <!-- 底部柔和投影 -->
-                <ellipse cx="24" cy="43.5" rx="13" ry="2.8" fill="#4A3B32" fill-opacity="0.14"/>
-                <!-- 骰子頂面（奶油亮白） -->
-                <path d="M24 5.5L40 14.5L24 23.5L8 14.5L24 5.5Z" fill="#FFFDF9" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
-                <!-- 骰子左側亮面（暖米色） -->
-                <path d="M8 14.5L24 23.5V41.5L8 32.5V14.5Z" fill="#F5EBDD" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
-                <!-- 骰子右側陰影面（深奶茶陰影） -->
-                <path d="M40 14.5L24 23.5V41.5L40 32.5V14.5Z" fill="#E3D2BC" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
-                <!-- 頂面紅點（1 點） -->
-                <ellipse cx="24" cy="14.5" rx="2.9" ry="1.8" fill="#C86D51"/>
-                <!-- 左側面點數（2 點） -->
-                <ellipse cx="13" cy="22.5" rx="1.7" ry="2.3" transform="rotate(-18 13 22.5)" fill="#4A3B32"/>
-                <ellipse cx="19" cy="33.5" rx="1.7" ry="2.3" transform="rotate(-18 19 33.5)" fill="#4A3B32"/>
-                <!-- 右側面點數（3 點） -->
-                <ellipse cx="35" cy="22.5" rx="1.7" ry="2.3" transform="rotate(18 35 22.5)" fill="#4A3B32"/>
-                <ellipse cx="32" cy="28" rx="1.7" ry="2.3" transform="rotate(18 32 28)" fill="#4A3B32"/>
-                <ellipse cx="29" cy="33.5" rx="1.7" ry="2.3" transform="rotate(18 29 33.5)" fill="#4A3B32"/>
-              </svg>
-              <span class="text-xs font-bold bg-terracotta text-white px-2.5 py-1.5 rounded-full shadow-xs">
+            <div class="flex items-center gap-2 flex-shrink-0">
+              <!-- 無外框立體感 3D 骰子按鈕（點擊也可觸發隨機決定） -->
+              <button type="button" onclick="rollChoiceDice()" title="擲骰子幫我決定" class="cursor-pointer active:scale-90 transition">
+                <svg id="choice-dice-svg" class="w-11 h-11 flex-shrink-0 drop-shadow-sm" viewBox="0 0 48 48" fill="none" aria-label="立體骰子">
+                  <!-- 底部柔和投影 -->
+                  <ellipse cx="24" cy="43.5" rx="13" ry="2.8" fill="#4A3B32" fill-opacity="0.14"/>
+                  <!-- 骰子頂面（奶油亮白） -->
+                  <path d="M24 5.5L40 14.5L24 23.5L8 14.5L24 5.5Z" fill="#FFFDF9" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                  <!-- 骰子左側亮面（暖米色） -->
+                  <path d="M8 14.5L24 23.5V41.5L8 32.5V14.5Z" fill="#F5EBDD" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                  <!-- 骰子右側陰影面（深奶茶陰影） -->
+                  <path d="M40 14.5L24 23.5V41.5L40 32.5V14.5Z" fill="#E3D2BC" stroke="#5C4938" stroke-width="2" stroke-linejoin="round"/>
+                  <!-- 頂面紅點（1 點） -->
+                  <ellipse cx="24" cy="14.5" rx="2.9" ry="1.8" fill="#C86D51"/>
+                  <!-- 左側面點數（2 點） -->
+                  <ellipse cx="13" cy="22.5" rx="1.7" ry="2.3" transform="rotate(-18 13 22.5)" fill="#4A3B32"/>
+                  <ellipse cx="19" cy="33.5" rx="1.7" ry="2.3" transform="rotate(-18 19 33.5)" fill="#4A3B32"/>
+                  <!-- 右側面點數（3 點） -->
+                  <ellipse cx="35" cy="22.5" rx="1.7" ry="2.3" transform="rotate(18 35 22.5)" fill="#4A3B32"/>
+                  <ellipse cx="32" cy="28" rx="1.7" ry="2.3" transform="rotate(18 32 28)" fill="#4A3B32"/>
+                  <ellipse cx="29" cy="33.5" rx="1.7" ry="2.3" transform="rotate(18 29 33.5)" fill="#4A3B32"/>
+                </svg>
+              </button>
+              <button type="button" id="choice-roll-btn" onclick="rollChoiceDice()"
+                class="text-xs font-bold bg-terracotta hover:brightness-105 text-white px-3 py-2 rounded-full shadow-xs active:scale-95 transition cursor-pointer">
                 幫我決定
-              </span>
+              </button>
             </div>
           </div>
 
-          <!-- 5 個池袋好吃餐廳展示清單 -->
-          <div class="space-y-2.5">
-            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">1</span>
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-ink truncate">麵創房 無敵家</div>
-                  <div class="text-xs text-inkLight truncate">濃厚豚骨叉燒拉麵 • 池袋東口經典排隊名店</div>
+          <!-- 骰子抽出結果驚喜橫幅（抽中後顯示） -->
+          <div id="choice-winner-banner" class="hidden mb-3 bg-terracottaLight/80 border border-terracotta/40 rounded-xl p-3">
+            <div class="flex items-center justify-between gap-2">
+              <div class="min-w-0">
+                <div class="text-[11px] font-bold text-terracotta flex items-center gap-1">
+                  <i class="fa-solid fa-crown"></i>
+                  <span>命運骰子幫你選好了！</span>
                 </div>
+                <div id="choice-winner-name" class="font-serif font-bold text-base text-ink truncate mt-0.5"></div>
+                <div id="choice-winner-sub" class="text-xs text-inkLight truncate"></div>
               </div>
-              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.4</span>
-            </div>
-
-            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">2</span>
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-ink truncate">敘敘苑 池袋東口站前店</div>
-                  <div class="text-xs text-inkLight truncate">高樓層景觀和牛燒肉 • 午間套餐超高 CP 值</div>
-                </div>
-              </div>
-              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.5</span>
-            </div>
-
-            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">3</span>
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-ink truncate">牛舌炭燒 利久 (Esola 池袋店)</div>
-                  <div class="text-xs text-inkLight truncate">仙台厚切炭烤牛舌定食 • 直通車站超方便</div>
-                </div>
-              </div>
-              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.3</span>
-            </div>
-
-            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">4</span>
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-ink truncate">迴轉壽司 活 美登利 (西武池袋)</div>
-                  <div class="text-xs text-inkLight truncate">超人氣厚切握壽司 • 親子家庭友善座位</div>
-                </div>
-              </div>
-              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.4</span>
-            </div>
-
-            <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl bg-terracottaLight text-terracotta font-bold text-sm flex items-center justify-center flex-shrink-0">5</span>
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-ink truncate">Kitchen ABC 池袋東口店</div>
-                  <div class="text-xs text-inkLight truncate">昭和老牌洋食屋 • 招牌黑咖哩與漢堡排</div>
-                </div>
-              </div>
-              <span class="text-[11px] font-bold text-mustard bg-mustardLight px-2 py-0.5 rounded-full flex-shrink-0">★ 4.3</span>
+              <a id="choice-winner-map" href="#" target="_blank" rel="noopener noreferrer"
+                class="flex-shrink-0 bg-terracotta text-white text-xs font-bold px-3 py-2 rounded-xl shadow-xs inline-flex items-center gap-1 active:scale-95 transition">
+                <i class="fa-solid fa-diamond-turn-right"></i>
+                <span>出發</span>
+              </a>
             </div>
           </div>
 
-          <!-- 區塊下方 5 個分類展示按鈕：好吃、好喝、好逛、好買、好玩 -->
-          <div class="mt-4 pt-3 border-t border-dashed border-[#E2D8CA] grid grid-cols-5 gap-1.5">
-            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white font-bold text-xs shadow-xs">
+          <!-- 周邊真實店家清單容器（動態渲染 5 筆周邊結果，點擊單筆可開啟 Google Maps） -->
+          <div id="choice-places-list" class="space-y-2.5">
+            <!-- 由 JS 動態生成 -->
+          </div>
+
+          <!-- 區塊下方 5 個可點擊切換分類按鈕：好吃、好喝、好逛、好買、好玩 -->
+          <div id="choice-category-tabs" class="mt-4 pt-3 border-t border-dashed border-[#E2D8CA] grid grid-cols-5 gap-1.5">
+            <button type="button" data-cat="eat" onclick="selectChoiceCategory('eat')"
+              class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white font-bold text-xs shadow-xs transition active:scale-95 cursor-pointer">
               <i class="fa-solid fa-utensils text-sm mb-1"></i>
               <span>好吃</span>
             </button>
-            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+            <button type="button" data-cat="drink" onclick="selectChoiceCategory('drink')"
+              class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
               <i class="fa-solid fa-mug-hot text-sm mb-1"></i>
               <span>好喝</span>
             </button>
-            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+            <button type="button" data-cat="walk" onclick="selectChoiceCategory('walk')"
+              class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
               <i class="fa-solid fa-person-walking text-sm mb-1"></i>
               <span>好逛</span>
             </button>
-            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+            <button type="button" data-cat="buy" onclick="selectChoiceCategory('buy')"
+              class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
               <i class="fa-solid fa-bag-shopping text-sm mb-1"></i>
               <span>好買</span>
             </button>
-            <button type="button" class="flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7]">
+            <button type="button" data-cat="play" onclick="selectChoiceCategory('play')"
+              class="choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer">
               <i class="fa-solid fa-ticket text-sm mb-1"></i>
               <span>好玩</span>
             </button>
@@ -953,6 +991,27 @@
       </section>
 
     </main>
+
+    <!-- 純文字行程細節新增／編輯彈窗 -->
+    <div id="event-note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+      <div class="bg-paper rounded-2xl p-5 max-w-sm w-full shadow-xl border border-[#DFD5C7]">
+        <div class="flex items-center justify-between mb-3">
+          <h3 id="event-note-modal-title" class="font-serif font-bold text-base text-ink">新增行程細節</h3>
+          <button type="button" onclick="closeEventNoteModal()" class="w-7 h-7 rounded-full bg-paperDark text-inkLight hover:text-ink flex items-center justify-center">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+              <path d="M18 6L6 18M6 6l12 12"/>
+            </svg>
+          </button>
+        </div>
+        <textarea id="event-note-textarea" rows="3"
+          placeholder="輸入想補充的行程細節、轉乘月台、必買清單或提醒..."
+          class="w-full bg-white border border-[#DFD5C7] rounded-xl p-3 text-sm text-ink placeholder-[#A69688] leading-relaxed focus:outline-none focus:border-terracotta resize-none"></textarea>
+        <div class="flex gap-2 justify-end mt-3.5">
+          <button type="button" onclick="closeEventNoteModal()" class="px-4 py-2 rounded-xl bg-paperDark text-inkLight text-sm font-medium">取消</button>
+          <button type="button" onclick="saveEventNote()" class="px-4 py-2 rounded-xl bg-terracotta text-white text-sm font-bold shadow-xs active:scale-95 transition">儲存細節</button>
+        </div>
+      </div>
+    </div>
 
     <!-- 自訂柔和確認提示彈窗 (取代系統 confirm) -->
     <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-xs p-4">
@@ -1482,6 +1541,8 @@
     // ==================== 狀態管理 ====================
     let currentDayIndex = 0;
     let dayMemos = JSON.parse(localStorage.getItem('jp2027_day_memos')) || {};
+    let eventSubNotes = JSON.parse(localStorage.getItem('jp2027_event_subnotes')) || {};
+    let editingNoteContext = null;
     let memoSaveTimer = null;
     let checklistItems = JSON.parse(localStorage.getItem('jp2027_checklist')) || defaultChecklist;
     let expenses = JSON.parse(localStorage.getItem('jp2027_expenses')) || [
@@ -1525,6 +1586,7 @@
       renderChecklist();
       initCurrencyConverter();
       renderExpenses();
+      initChoiceHelper();
     }
 
     // ==================== 日／夜間深藍色系風格切換 ====================
@@ -1642,6 +1704,10 @@
       const dateWrapper = document.getElementById('date-selector-wrapper');
       if (dateWrapper) {
         dateWrapper.classList.toggle('hidden', tabName !== 'itinerary');
+      }
+
+      if (tabName === 'choice') {
+        ensureChoiceLocationReady();
       }
     }
 
@@ -2210,15 +2276,15 @@
         const isActive = index === currentDayIndex;
         return `
           <button onclick="selectDay(${index})" id="day-tab-${index}"
-            class="flex-shrink-0 flex flex-col items-center justify-center px-3.5 py-2 rounded-2xl border transition-all duration-200 ${
+            class="flex-shrink-0 flex flex-col items-center justify-center px-2.5 py-1.5 rounded-xl border transition-all duration-200 ${
               isActive 
                 ? 'bg-terracotta text-white border-terracotta shadow-md scale-[1.03]' 
                 : 'bg-white/90 text-ink border-[#DFD5C7] hover:bg-paperDark'
             }">
-            <span class="text-[11px] font-bold tracking-tight ${isActive ? 'text-white' : 'text-ink'}">
-              ${item.date} <span class="font-normal opacity-80">(${item.weekday})</span>
+            <span class="text-sm font-bold tracking-tight leading-tight ${isActive ? 'text-white' : 'text-ink'}">
+              ${item.date} <span class="text-xs font-normal opacity-80">(${item.weekday})</span>
             </span>
-            <span class="text-xs font-medium mt-0.5 ${isActive ? 'text-white/95' : 'text-inkLight'}">
+            <span class="text-[13px] font-bold leading-tight mt-0.5 ${isActive ? 'text-white/95' : 'text-inkLight'}">
               ${item.shortTag}
             </span>
           </button>
@@ -2293,9 +2359,11 @@
         </div>
       `;
 
-      timelineContainer.innerHTML = data.events.map((ev) => {
+      timelineContainer.innerHTML = data.events.map((ev, evIdx) => {
         const style = categoryStyles[ev.category] || categoryStyles['景點探索'];
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.mapQuery)}`;
+        const noteKey = `day_${data.day}_ev_${evIdx}`;
+        const subNotes = eventSubNotes[noteKey] || [];
         const fuji1CameraIcon = data.day === 8 ? `
           <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-terracottaLight text-terracotta border border-[#EED3CA]" title="回憶相簿">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -2349,21 +2417,39 @@
             </div>
 
             <!-- 照片 3：冬日晴空富士山與湖岸白雪（AI 攝影美感評比第 1 名華麗大獎章） -->
-            <div class="relative aspect-[4/3] rounded-xl border-2 border-[#D49A42] shadow-md bg-[#CFE3F2] ring-2 ring-[#F6C85F]/50">
+            <div class="relative aspect-[4/3] rounded-xl border-2 border-[#D49A42] shadow-md bg-gradient-to-b from-[#DCEEFF] to-[#B8D8F8] ring-2 ring-[#F6C85F]/50">
               <svg viewBox="0 0 160 120" class="w-full h-full object-cover rounded-[10px]" preserveAspectRatio="xMidYMid slice">
                 <defs>
                   <linearGradient id="fujiSky3" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#6B9AC4"/>
-                    <stop offset="100%" stop-color="#D7E9F7"/>
+                    <stop offset="0%" stop-color="#CBE5FF"/>
+                    <stop offset="55%" stop-color="#E4F1FF"/>
+                    <stop offset="100%" stop-color="#F4F9FF"/>
+                  </linearGradient>
+                  <linearGradient id="fujiPeak3" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#5B84B1"/>
+                    <stop offset="100%" stop-color="#385A7C"/>
+                  </linearGradient>
+                  <linearGradient id="fujiLake3" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#9AC4EB"/>
+                    <stop offset="100%" stop-color="#76A9D8"/>
                   </linearGradient>
                 </defs>
-                <rect width="160" height="78" fill="url(#fujiSky3)"/>
-                <ellipse cx="38" cy="24" rx="16" ry="5" fill="#FFFFFF" opacity="0.75"/>
-                <ellipse cx="122" cy="30" rx="14" ry="4.5" fill="#FFFFFF" opacity="0.65"/>
-                <path d="M22 78 L68 30 Q80 26 92 30 L138 78 Z" fill="#3E5D7C"/>
-                <path d="M68 30 Q80 26 92 30 L102 45 L93 42 L86 48 L80 42 L74 48 L67 42 L58 45 Z" fill="#FFFFFF"/>
-                <rect y="78" width="160" height="26" fill="#7DA8CC"/>
-                <path d="M0 100 Q45 94 95 101 T160 98 L160 120 L0 120 Z" fill="#FAF6F0"/>
+                <!-- 淡藍色天空漸層 -->
+                <rect width="160" height="80" fill="url(#fujiSky3)"/>
+                <!-- 柔和雲朵 -->
+                <path d="M24 26 Q28 20 35 22 Q41 18 47 23 Q52 24 51 29 H24 Z" fill="#FFFFFF" opacity="0.82"/>
+                <path d="M106 32 Q111 27 117 29 Q122 26 127 30 Q131 31 130 35 H106 Z" fill="#FFFFFF" opacity="0.72"/>
+                <!-- 精緻流暢的富士山山體與稜線 -->
+                <path d="M18 80 C44 64, 62 44, 73 27 C77 22, 83 22, 87 27 C98 44, 116 64, 142 80 Z" fill="url(#fujiPeak3)"/>
+                <!-- 山脊光影層次 -->
+                <path d="M80 23 L87 27 C98 44, 116 64, 142 80 H80 Z" fill="#2E4C6B" opacity="0.22"/>
+                <!-- 細緻白雪冠與垂雪稜線 -->
+                <path d="M73 27 C77 22, 83 22, 87 27 L98 43 L92 40 L87 46 L83 41 L80 46 L76 41 L71 46 L67 40 L62 43 Z" fill="#FFFFFF"/>
+                <!-- 湖面漸層與波光 -->
+                <rect y="80" width="160" height="24" fill="url(#fujiLake3)"/>
+                <path d="M46 87 H114 M58 93 H102 M68 98 H92" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
+                <!-- 前景白雪湖岸 -->
+                <path d="M0 101 Q42 96 84 102 T160 99 L160 120 L0 120 Z" fill="#FAF6F0"/>
               </svg>
               <!-- 右上角放大並往左內移的 AI 美感評比 No.1 冠軍皇冠大獎章 -->
               <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md" title="AI 攝影美感評比：第 1 名">
@@ -2422,40 +2508,51 @@
               <!-- 第 3 名右側台階 -->
               <rect x="18.5" y="14" width="7.5" height="8" rx="1.2" fill="#DFB89A" stroke="#5C4938" stroke-width="1.3"/>
               <text x="22.25" y="20" text-anchor="middle" fill="#4A3B32" font-size="6.5" font-weight="700" font-family="sans-serif">3</text>
-              <!-- 第 1 名上方小皇冠閃耀點 -->
-              <path d="M11.5 3.5L12.7 1.8L14 3.2L15.3 1.8L16.5 3.5H11.5Z" fill="#D49A42"/>
             </svg>
-            <span class="text-xs font-bold text-[#9A6B21]">AI 美感評比</span>
+            <span class="text-[11px] font-bold text-[#9A630C]">AI 美感評比</span>
           </div>
         ` : '';
 
         return `
-          <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] transition hover:border-[#D7C9B8]">
-            <!-- 時間軸小圓點 -->
-            <span class="absolute -left-[15px] top-5 w-2.5 h-2.5 rounded-full bg-terracotta ring-4 ring-[#FAF6F0]"></span>
-            
-            <div class="flex items-center justify-between gap-2 mb-2">
+          <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5] transition hover:border-[#D5C7B6]">
+            <!-- 時間軸圓點（往左微調 1px 至 -left-[17px]，精準對齊垂直線中心） -->
+            <span class="absolute -left-[17px] top-5 w-3 h-3 rounded-full bg-terracotta ring-4 ring-[#FAF6F0]"></span>
+
+            <!-- 時間與類別標籤列 -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
               <div class="flex items-center gap-1.5">
-                <span class="inline-flex items-center gap-1.5 text-xs font-bold text-ink bg-paperDark px-2.5 py-1 rounded-lg">
-                  <i class="fa-regular fa-clock text-terracotta"></i> ${ev.time}
+                <span class="inline-flex items-center gap-1.5 text-sm font-bold text-ink bg-paperDark px-3 py-1.5 rounded-xl">
+                  <i class="fa-regular fa-clock text-terracotta"></i>
+                  ${ev.time}
                 </span>
                 ${fuji1CameraIcon}
               </div>
-              <span class="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full ${style.bg} ${style.text}">
-                <i class="fa-solid ${style.icon}"></i> ${ev.category}
+              <span class="inline-flex items-center gap-1 text-xs font-bold ${style.bg} ${style.text} px-2.5 py-1 rounded-full">
+                <i class="fa-solid ${style.icon}"></i>
+                ${ev.category}
               </span>
             </div>
 
+            <!-- 行程標題與詳細說明 -->
             <h3 class="font-bold text-base text-ink leading-snug mb-1.5">
               ${ev.title}
             </h3>
-            <p class="text-[15px] text-inkLight leading-relaxed mb-3">
+            <p class="text-sm text-inkLight leading-relaxed mb-3">
               ${ev.desc}
             </p>
             ${fuji1SamplePhotos}
 
-            <div class="flex items-center ${fuji1PodiumIcon ? 'justify-between' : 'justify-end'} gap-2">
-              ${fuji1PodiumIcon}
+            <!-- 左下角「＋」號新增純文字細節與右側 Google Maps 導航按鈕 -->
+            <div class="flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="openEventNoteModal(${data.day}, ${evIdx})" title="新增行程細節"
+                  class="w-5 h-5 rounded-full bg-gradient-to-b from-[#D97D60] to-[#C46649] text-white border border-[#B5583C] ring-2 ring-[#F6E5DF] inline-flex items-center justify-center shadow-sm hover:brightness-105 transition active:scale-90">
+                  <svg class="w-3.5 h-3.5 drop-shadow-2xs" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+                    <path d="M12 4v16M4 12h16"/>
+                  </svg>
+                </button>
+                ${fuji1PodiumIcon}
+              </div>
               <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
                 class="inline-flex items-center gap-1.5 bg-paper hover:bg-terracottaLight text-ink hover:text-terracotta border border-[#DFD5C7] hover:border-terracotta/30 text-xs font-bold px-3 py-1.5 rounded-xl transition active:scale-95">
                 <i class="fa-solid fa-map-location-dot text-terracotta"></i>
@@ -2463,6 +2560,30 @@
               </a>
             </div>
           </div>
+          ${subNotes.length > 0 ? `
+            <div class="ml-3 space-y-2">
+              ${subNotes.map((noteItem, nIdx) => `
+                <div class="relative bg-[#FFFDF7] rounded-xl px-3.5 py-2.5 shadow-2xs border border-[#EADBC2] flex items-start justify-between gap-2.5">
+                  <span class="absolute -left-[27px] top-4 w-2 h-2 rounded-full bg-mustard ring-4 ring-[#FAF6F0]"></span>
+                  <p class="text-sm text-ink leading-relaxed whitespace-pre-wrap break-words flex-1">${escapeHtml(noteItem.text)}</p>
+                  <div class="flex items-center gap-1 flex-shrink-0 pt-0.5">
+                    <button type="button" onclick="openEventNoteModal(${data.day}, ${evIdx}, ${nIdx})" title="編輯細節"
+                      class="w-6 h-6 rounded-lg text-inkLight hover:text-terracotta hover:bg-paperDark inline-flex items-center justify-center transition">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/>
+                      </svg>
+                    </button>
+                    <button type="button" onclick="deleteEventNote(${data.day}, ${evIdx}, ${nIdx})" title="刪除細節"
+                      class="w-6 h-6 rounded-lg text-inkLight hover:text-terracotta hover:bg-paperDark inline-flex items-center justify-center transition">
+                      <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          ` : ''}
         `;
       }).join('');
 
@@ -2475,6 +2596,80 @@
       if (memoInput) {
         memoInput.value = dayMemos[`day_${data.day}`] || '';
       }
+    }
+
+    // ==================== 行程卡片下方純文字細節新增／編輯／刪除 ====================
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function openEventNoteModal(dayNum, evIdx, noteIdx = null) {
+      const modal = document.getElementById('event-note-modal');
+      const titleEl = document.getElementById('event-note-modal-title');
+      const textarea = document.getElementById('event-note-textarea');
+      if (!modal || !textarea) return;
+
+      editingNoteContext = { dayNum, evIdx, noteIdx };
+      const key = `day_${dayNum}_ev_${evIdx}`;
+      if (noteIdx !== null && eventSubNotes[key] && eventSubNotes[key][noteIdx]) {
+        titleEl.textContent = '編輯行程細節';
+        textarea.value = eventSubNotes[key][noteIdx].text;
+      } else {
+        titleEl.textContent = '新增行程細節';
+        textarea.value = '';
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => textarea.focus(), 50);
+    }
+
+    function closeEventNoteModal() {
+      const modal = document.getElementById('event-note-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      editingNoteContext = null;
+    }
+
+    function saveEventNote() {
+      if (!editingNoteContext) return;
+      const textarea = document.getElementById('event-note-textarea');
+      const text = textarea ? textarea.value.trim() : '';
+      if (!text) {
+        closeEventNoteModal();
+        return;
+      }
+
+      const { dayNum, evIdx, noteIdx } = editingNoteContext;
+      const key = `day_${dayNum}_ev_${evIdx}`;
+      if (!eventSubNotes[key]) eventSubNotes[key] = [];
+
+      if (noteIdx !== null && eventSubNotes[key][noteIdx]) {
+        eventSubNotes[key][noteIdx].text = text;
+      } else {
+        eventSubNotes[key].push({ id: Date.now(), text });
+      }
+
+      localStorage.setItem('jp2027_event_subnotes', JSON.stringify(eventSubNotes));
+      closeEventNoteModal();
+      renderDayContent(currentDayIndex);
+    }
+
+    function deleteEventNote(dayNum, evIdx, noteIdx) {
+      const key = `day_${dayNum}_ev_${evIdx}`;
+      if (!eventSubNotes[key]) return;
+      eventSubNotes[key].splice(noteIdx, 1);
+      if (eventSubNotes[key].length === 0) {
+        delete eventSubNotes[key];
+      }
+      localStorage.setItem('jp2027_event_subnotes', JSON.stringify(eventSubNotes));
+      renderDayContent(currentDayIndex);
     }
 
     // ==================== 行前清單邏輯 ====================
@@ -2662,6 +2857,479 @@
         onConfirm();
       };
       cancelBtn.onclick = cleanup;
+    }
+
+    // ==================== 選擇障礙救星：真實 GPS 定位＋周邊地點即時抓取＋骰子抽籤 ====================
+    const choiceState = {
+      coords: null, // { lat, lng }
+      areaLabel: '',
+      currentCategory: 'eat',
+      cacheByCategory: {}, // { eat: [...], drink: [...], ... }
+      currentItems: [],
+      selectedIndex: -1,
+      isLocating: false,
+      isRolling: false,
+      hasAttemptedAutoLocate: false
+    };
+
+    const choiceCategoryMeta = {
+      eat: {
+        label: '好吃',
+        overpassFilter: `
+          node["amenity"~"restaurant|fast_food|ramen|izakaya|food_court"](around:1600,LAT,LNG);
+          way["amenity"~"restaurant|fast_food|ramen|izakaya|food_court"](around:1600,LAT,LNG);
+        `,
+        fallbackPlaces: [
+          { name: '麵創房 無敵家', sub: '濃厚豚骨叉燒拉麵 • 經典排隊名店', distText: '預設推薦', mapQuery: '麵創房 無敵家 池袋' },
+          { name: '敘敘苑 池袋東口站前店', sub: '景觀和牛燒肉 • 午間套餐高 CP 值', distText: '預設推薦', mapQuery: '敘敘苑 池袋東口站前店' },
+          { name: '牛舌炭燒 利久', sub: '仙台厚切炭烤牛舌定食 • 直通車站', distText: '預設推薦', mapQuery: '牛舌炭燒 利久 池袋' },
+          { name: '迴轉壽司 活 美登利', sub: '超人氣厚切握壽司 • 親子家庭友善', distText: '預設推薦', mapQuery: '活 美登利 池袋' },
+          { name: 'Kitchen ABC 池袋東口店', sub: '昭和老牌洋食屋 • 招牌黑咖哩漢堡排', distText: '預設推薦', mapQuery: 'Kitchen ABC 池袋東口店' }
+        ]
+      },
+      drink: {
+        label: '好喝',
+        overpassFilter: `
+          node["amenity"~"cafe|bubble_tea|ice_cream|juice_bar|bar"](around:1600,LAT,LNG);
+          node["shop"~"coffee|tea|beverages"](around:1600,LAT,LNG);
+        `,
+        fallbackPlaces: [
+          { name: '猿田彥珈琲', sub: '東京精品手沖咖啡 • 溫潤拿鐵與季節特調', distText: '預設推薦', mapQuery: '猿田彥珈琲 池袋' },
+          { name: 'BLUE BOTTLE 藍瓶咖啡', sub: '清爽單品手沖與現烤列日鬆餅', distText: '預設推薦', mapQuery: 'Blue Bottle Coffee Ikebukuro' },
+          { name: '星巴克臻選烘焙工坊風格店', sub: '限定茶瓦納特調與舒適休憩座位', distText: '預設推薦', mapQuery: 'Starbucks Ikebukuro' },
+          { name: '一〇八抹茶茶廊', sub: '京都宇治現刷抹茶拿鐵與大判燒', distText: '預設推薦', mapQuery: '一〇八抹茶茶廊' },
+          { name: '水果聖代 Takano Fruit Parlor', sub: '日本當季新鮮果汁與聖代下午茶', distText: '預設推薦', mapQuery: 'Takano Fruit Parlor Ikebukuro' }
+        ]
+      },
+      walk: {
+        label: '好逛',
+        overpassFilter: `
+          node["leisure"~"park|garden"](around:2000,LAT,LNG);
+          way["leisure"~"park|garden"](around:2000,LAT,LNG);
+          node["tourism"~"museum|gallery|viewpoint"](around:2000,LAT,LNG);
+          node["shop"~"mall|department_store"](around:2000,LAT,LNG);
+          way["shop"~"mall|department_store"](around:2000,LAT,LNG);
+        `,
+        fallbackPlaces: [
+          { name: 'Sunshine City 太陽城', sub: '超大型複合商場 • 水族館與展望台好逛整天', distText: '預設推薦', mapQuery: 'Sunshine City Ikebukuro' },
+          { name: '南池袋公園', sub: '大片綠地草皮與人氣景觀咖啡廳', distText: '預設推薦', mapQuery: 'Minami-Ikebukuro Park' },
+          { name: '西武池袋本店', sub: '車站直通大型百貨 • 地下美食街超好逛', distText: '預設推薦', mapQuery: 'Seibu Ikebukuro' },
+          { name: '神樂坂石板小巷', sub: '充滿日法風情的散步街道與特色小店', distText: '預設推薦', mapQuery: 'Kagurazaka' },
+          { name: '上野恩賜公園', sub: '美術館、動物園與寬闊林蔭散步大道', distText: '預設推薦', mapQuery: 'Ueno Park' }
+        ]
+      },
+      buy: {
+        label: '好買',
+        overpassFilter: `
+          node["shop"~"supermarket|chemist|cosmetics|variety_store|gift|clothes|shoes|convenience"](around:1600,LAT,LNG);
+          way["shop"~"supermarket|chemist|cosmetics|variety_store|department_store"](around:1600,LAT,LNG);
+        `,
+        fallbackPlaces: [
+          { name: '唐吉軻德 驚安殿堂', sub: '零食伴手禮、藥妝雜貨一站式掃貨', distText: '預設推薦', mapQuery: 'Don Quijote Ikebukuro' },
+          { name: '松本清藥妝店', sub: '日本必買常備藥品、美妝保養與免稅優惠', distText: '預設推薦', mapQuery: 'Matsumoto Kiyoshi Ikebukuro' },
+          { name: 'BIC CAMERA 電器旗艦店', sub: '家電、相機配件、玩具模型與免稅購物', distText: '預設推薦', mapQuery: 'Bic Camera Ikebukuro' },
+          { name: 'LOFT 生活雜貨館', sub: '日本文具手帳、創意小物與季節選品', distText: '預設推薦', mapQuery: 'Ikebukuro Loft' },
+          { name: 'Standard Products / DAISO', sub: '高質感日系居家選物與平價好物', distText: '預設推薦', mapQuery: 'Standard Products Shibuya' }
+        ]
+      },
+      play: {
+        label: '好玩',
+        overpassFilter: `
+          node["tourism"~"attraction|theme_park|aquarium|zoo|viewpoint"](around:2500,LAT,LNG);
+          way["tourism"~"attraction|theme_park|aquarium|zoo"](around:2500,LAT,LNG);
+          node["amenity"~"cinema|theatre|arcade"](around:2500,LAT,LNG);
+          node["historic"~"temple|shrine|castle|memorial"](around:2500,LAT,LNG);
+        `,
+        fallbackPlaces: [
+          { name: '陽光水族館 (Sunshine Aquarium)', sub: '屋頂天空企鵝與夢幻水母空間 • 親子必玩', distText: '預設推薦', mapQuery: 'Sunshine Aquarium' },
+          { name: '萬代南夢宮 Cross Store', sub: '超大型扭蛋專賣店與人氣動漫體驗區', distText: '預設推薦', mapQuery: 'Bandai Namco Cross Store Tokyo' },
+          { name: 'SKY CIRCUS 陽光 60 展望台', sub: '360 度俯瞰東京市景與遠眺富士山', distText: '預設推薦', mapQuery: 'Sunshine 60 Observatory' },
+          { name: 'ROUND1 運動遊樂中心', sub: '保齡球、夾娃娃機與全家同樂遊戲機台', distText: '預設推薦', mapQuery: 'Round1 Ikebukuro' },
+          { name: '鬼子母神堂＆懷舊駄菓子屋', sub: '百年參道散策與日本最古老傳統零食店', distText: '預設推薦', mapQuery: 'Kishimojindo Temple' }
+        ]
+      }
+    };
+
+    function initChoiceHelper() {
+      renderChoicePlaces(choiceCategoryMeta.eat.fallbackPlaces, true);
+    }
+
+    function ensureChoiceLocationReady() {
+      if (!choiceState.hasAttemptedAutoLocate && !choiceState.coords) {
+        choiceState.hasAttemptedAutoLocate = true;
+        locateAndFetchChoices(false);
+      }
+    }
+
+    function calcDistanceMeters(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    function formatDistanceLabel(meters) {
+      if (!meters || isNaN(meters)) return '附近';
+      const walkMin = Math.max(1, Math.round(meters / 75));
+      if (meters < 1000) {
+        return `${meters}m • 步行約${walkMin}分`;
+      }
+      return `${(meters / 1000).toFixed(1)}km • 步行約${walkMin}分`;
+    }
+
+    function translateOsmTag(tags) {
+      if (!tags) return '周邊推薦地點';
+      if (tags.cuisine) {
+        const map = {
+          ramen: '拉麵料理', japanese: '日式料理', sushi: '壽司', yakiniku: '燒肉',
+          chinese: '中華料理', italian: '義式料理', burger: '漢堡輕食', curry: '咖哩料理',
+          noodle: '麵食館', coffee_shop: '咖啡甜點', bubble_tea: '手搖茶飲', steak_house: '牛排館'
+        };
+        const first = tags.cuisine.split(';')[0].trim().toLowerCase();
+        if (map[first]) return map[first];
+      }
+      const typeMap = {
+        restaurant: '人氣餐廳',
+        fast_food: '美味簡餐',
+        cafe: '質感咖啡廳',
+        bubble_tea: '手搖飲料店',
+        ice_cream: '冰品甜點店',
+        bar: '特色餐酒館',
+        supermarket: '在地生鮮超市',
+        convenience: '便利商店',
+        chemist: '藥妝保養店',
+        cosmetics: '美妝雜貨店',
+        variety_store: '生活雜貨選品',
+        mall: '大型購物中心',
+        department_store: '綜合百貨商場',
+        clothes: '服飾選物店',
+        shoes: '鞋履專賣店',
+        gift: '伴手禮專賣店',
+        park: '散步公園綠地',
+        garden: '景觀庭園步道',
+        museum: '美術館／展覽館',
+        gallery: '藝文展示空間',
+        attraction: '人氣觀光景點',
+        theme_park: '主題遊樂園',
+        aquarium: '水族館體驗',
+        zoo: '動物園',
+        viewpoint: '絕佳觀景台',
+        cinema: '電影院娛樂',
+        temple: '歷史寺廟巡禮',
+        shrine: '在地神社參拜'
+      };
+      const key = tags.amenity || tags.shop || tags.leisure || tags.tourism || tags.historic;
+      return typeMap[key] || '在地特色店家';
+    }
+
+    async function reverseGeocodeArea(lat, lng) {
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-TW`;
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('reverse failed');
+        const data = await res.json();
+        const addr = data.address || {};
+        const city = addr.city || addr.town || addr.county || addr.province || '';
+        const district = addr.suburb || addr.district || addr.city_district || addr.neighbourhood || addr.village || '';
+        const area = `${city}${district}`.trim();
+        return area || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+      } catch (e) {
+        return `緯度 ${lat.toFixed(3)}, 經度 ${lng.toFixed(3)}`;
+      }
+    }
+
+    async function fetchNearbyOverpassPlaces(lat, lng, categoryKey) {
+      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
+      const bodyFilter = meta.overpassFilter
+        .replace(/LAT/g, lat.toFixed(6))
+        .replace(/LNG/g, lng.toFixed(6));
+
+      const query = `[out:json][timeout:12];(${bodyFilter});out center 40;`;
+      const endpoints = [
+        'https://overpass-api.de/api/interpreter',
+        'https://overpass.kumi.systems/api/interpreter'
+      ];
+
+      for (const endpoint of endpoints) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 11000);
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: `data=${encodeURIComponent(query)}`,
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+
+          const json = await res.json();
+          const elements = Array.isArray(json.elements) ? json.elements : [];
+          const seenNames = new Set();
+          const parsed = [];
+
+          for (const el of elements) {
+            const tags = el.tags || {};
+            const rawName = tags['name:zh-Hant'] || tags['name:zh'] || tags.name || tags['name:ja'] || tags['name:en'];
+            if (!rawName) continue;
+            const cleanName = rawName.trim();
+            if (seenNames.has(cleanName)) continue;
+
+            const pLat = el.lat ?? el.center?.lat;
+            const pLng = el.lon ?? el.center?.lon;
+            if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+
+            seenNames.add(cleanName);
+            const meters = calcDistanceMeters(lat, lng, pLat, pLng);
+            const subType = translateOsmTag(tags);
+            const street = tags['addr:street'] ? ` • ${tags['addr:street']}` : '';
+
+            parsed.push({
+              name: cleanName,
+              sub: `${subType}${street}`,
+              meters,
+              distText: formatDistanceLabel(meters),
+              lat: pLat,
+              lng: pLng,
+              mapQuery: `${cleanName} ${choiceState.areaLabel || ''}`.trim()
+            });
+          }
+
+          parsed.sort((a, b) => a.meters - b.meters);
+          if (parsed.length > 0) {
+            return parsed.slice(0, 5);
+          }
+        } catch (err) {
+          // 嘗試下一個 Overpass 鏡像站
+        }
+      }
+      return [];
+    }
+
+    function locateAndFetchChoices(forceRefresh = false) {
+      if (choiceState.isLocating) return;
+
+      const locTextEl = document.getElementById('choice-location-text');
+      const locIconEl = document.getElementById('choice-relocate-icon');
+      const titleEl = document.getElementById('choice-header-title');
+      const listEl = document.getElementById('choice-places-list');
+
+      if (!navigator.geolocation) {
+        if (locTextEl) locTextEl.textContent = '此瀏覽器不支援 GPS 定位，顯示預設清單';
+        return;
+      }
+
+      choiceState.isLocating = true;
+      if (locIconEl) locIconEl.classList.add('fa-spin');
+      if (locTextEl) locTextEl.textContent = '正在取得手機 GPS 定位...';
+      if (listEl) {
+        listEl.innerHTML = `
+          <div class="py-8 text-center text-xs text-inkLight space-y-2">
+            <i class="fa-solid fa-compass fa-spin text-xl text-terracotta"></i>
+            <div>正在定位您的所在地並搜尋周邊店家...</div>
+          </div>
+        `;
+      }
+
+      navigator.geolocation.getCurrentPosition(
+        async (pos) => {
+          const lat = pos.coords.latitude;
+          const lng = pos.coords.longitude;
+          choiceState.coords = { lat, lng };
+          if (forceRefresh) {
+            choiceState.cacheByCategory = {};
+          }
+
+          const areaName = await reverseGeocodeArea(lat, lng);
+          choiceState.areaLabel = areaName;
+          if (titleEl) titleEl.textContent = `${areaName}・選擇障礙救星`;
+          if (locTextEl) locTextEl.textContent = `已定位：${areaName}`;
+
+          choiceState.isLocating = false;
+          if (locIconEl) locIconEl.classList.remove('fa-spin');
+
+          await loadCategoryPlaces(choiceState.currentCategory);
+        },
+        (err) => {
+          choiceState.isLocating = false;
+          if (locIconEl) locIconEl.classList.remove('fa-spin');
+
+          let reason = '無法取得定位（請確認手機已開啟定位權限）';
+          if (err && err.code === 1) {
+            reason = '尚未允許定位權限・目前顯示預設推薦';
+          } else if (err && err.code === 3) {
+            reason = 'GPS 定位逾時・點右側「定位」重試';
+          }
+          if (locTextEl) locTextEl.textContent = reason;
+          const meta = choiceCategoryMeta[choiceState.currentCategory] || choiceCategoryMeta.eat;
+          renderChoicePlaces(meta.fallbackPlaces, true);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 60000
+        }
+      );
+    }
+
+    async function selectChoiceCategory(categoryKey) {
+      if (choiceState.isRolling) return;
+      choiceState.currentCategory = categoryKey;
+      choiceState.selectedIndex = -1;
+
+      const banner = document.getElementById('choice-winner-banner');
+      if (banner) banner.classList.add('hidden');
+
+      document.querySelectorAll('.choice-cat-btn').forEach((btn) => {
+        const active = btn.dataset.cat === categoryKey;
+        if (active) {
+          btn.className = 'choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white font-bold text-xs shadow-xs transition active:scale-95 cursor-pointer';
+        } else {
+          btn.className = 'choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer';
+        }
+      });
+
+      await loadCategoryPlaces(categoryKey);
+    }
+
+    async function loadCategoryPlaces(categoryKey) {
+      const listEl = document.getElementById('choice-places-list');
+      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
+
+      if (!choiceState.coords) {
+        renderChoicePlaces(meta.fallbackPlaces, true);
+        return;
+      }
+
+      if (choiceState.cacheByCategory[categoryKey]) {
+        renderChoicePlaces(choiceState.cacheByCategory[categoryKey], false);
+        return;
+      }
+
+      if (listEl) {
+        listEl.innerHTML = `
+          <div class="py-8 text-center text-xs text-inkLight space-y-2">
+            <i class="fa-solid fa-magnifying-glass-location fa-bounce text-xl text-terracotta"></i>
+            <div>正在搜尋「${choiceState.areaLabel}」周邊${meta.label}店家...</div>
+          </div>
+        `;
+      }
+
+      const nearby = await fetchNearbyOverpassPlaces(
+        choiceState.coords.lat,
+        choiceState.coords.lng,
+        categoryKey
+      );
+
+      if (nearby.length > 0) {
+        choiceState.cacheByCategory[categoryKey] = nearby;
+        renderChoicePlaces(nearby, false);
+      } else {
+        // 若該分類周邊地圖資料較少，提供直接開啟 Google Maps 搜尋周邊該分類的按鈕與備援清單
+        const gmapSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${choiceState.areaLabel} ${meta.label}`)}`;
+        if (listEl) {
+          listEl.innerHTML = `
+            <div class="bg-paper rounded-xl p-4 border border-[#EAE0D3] text-center space-y-2.5">
+              <div class="text-xs text-inkLight">附近地圖資料庫暫無「${meta.label}」詳細標籤，可直接用 Google Maps 搜尋您身邊的店家：</div>
+              <a href="${gmapSearchUrl}" target="_blank" rel="noopener noreferrer"
+                class="inline-flex items-center gap-1.5 bg-terracotta text-white text-xs font-bold px-4 py-2 rounded-xl shadow-xs">
+                <i class="fa-solid fa-map-location-dot"></i>
+                <span>在 Google Maps 搜尋附近「${meta.label}」</span>
+              </a>
+            </div>
+          `;
+        }
+        choiceState.currentItems = [];
+      }
+    }
+
+    function renderChoicePlaces(items, isFallback = false) {
+      const listEl = document.getElementById('choice-places-list');
+      if (!listEl) return;
+
+      choiceState.currentItems = items;
+      listEl.innerHTML = items.map((item, idx) => {
+        const isWinner = idx === choiceState.selectedIndex;
+        const mapUrl = item.lat && item.lng
+          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name)}&query_place_id=&center=${item.lat},${item.lng}`
+          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.mapQuery || item.name)}`;
+
+        return `
+          <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" id="choice-item-card-${idx}"
+            class="choice-item-card block rounded-xl p-3 border transition-all duration-150 ${
+              isWinner
+                ? 'bg-terracottaLight/70 border-terracotta ring-2 ring-terracotta/40 scale-[1.01]'
+                : 'bg-paper border-[#EAE0D3] hover:border-terracotta/40'
+            }">
+            <div class="flex items-center justify-between gap-2.5">
+              <div class="flex items-center gap-2.5 min-w-0">
+                <span class="w-8 h-8 rounded-xl font-bold text-sm flex items-center justify-center flex-shrink-0 ${
+                  isWinner ? 'bg-terracotta text-white' : 'bg-terracottaLight text-terracotta'
+                }">${idx + 1}</span>
+                <div class="min-w-0">
+                  <div class="font-bold text-sm text-ink truncate">${escapeHtml(item.name)}</div>
+                  <div class="text-xs text-inkLight truncate">${escapeHtml(item.sub)}</div>
+                </div>
+              </div>
+              <span class="text-[11px] font-bold ${isFallback ? 'text-inkLight bg-paperDark' : 'text-sage bg-sageLight'} px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap">
+                ${escapeHtml(item.distText)}
+              </span>
+            </div>
+          </a>
+        `;
+      }).join('');
+    }
+
+    function rollChoiceDice() {
+      const items = choiceState.currentItems;
+      if (!items || items.length === 0 || choiceState.isRolling) return;
+
+      choiceState.isRolling = true;
+      const diceSvg = document.getElementById('choice-dice-svg');
+      const rollBtn = document.getElementById('choice-roll-btn');
+      const banner = document.getElementById('choice-winner-banner');
+
+      if (diceSvg) diceSvg.classList.add('dice-rolling');
+      if (rollBtn) rollBtn.textContent = '抽籤中...';
+      if (banner) banner.classList.add('hidden');
+
+      const totalSteps = 14 + Math.floor(Math.random() * items.length);
+      const finalIndex = Math.floor(Math.random() * items.length);
+      let step = 0;
+
+      const tick = () => {
+        const highlightIdx = step === totalSteps ? finalIndex : (step % items.length);
+        choiceState.selectedIndex = highlightIdx;
+        renderChoicePlaces(items, !choiceState.coords);
+
+        if (step < totalSteps) {
+          step++;
+          const delay = 55 + step * 14;
+          setTimeout(tick, delay);
+        } else {
+          choiceState.isRolling = false;
+          if (diceSvg) diceSvg.classList.remove('dice-rolling');
+          if (rollBtn) rollBtn.textContent = '幫我決定';
+
+          const winner = items[finalIndex];
+          if (winner && banner) {
+            const nameEl = document.getElementById('choice-winner-name');
+            const subEl = document.getElementById('choice-winner-sub');
+            const mapEl = document.getElementById('choice-winner-map');
+            if (nameEl) nameEl.textContent = `第 ${finalIndex + 1} 號：${winner.name}`;
+            if (subEl) subEl.textContent = `${winner.sub}（${winner.distText}）`;
+            if (mapEl) {
+              mapEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(winner.mapQuery || winner.name)}`;
+            }
+            banner.classList.remove('hidden');
+          }
+        }
+      };
+
+      tick();
     }
 
     // 啟動應用程式
