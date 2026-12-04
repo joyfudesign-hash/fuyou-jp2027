@@ -2876,78 +2876,208 @@
       eat: {
         label: '好吃',
         nominatimKeywords: ['餐廳', '小吃', '拉麵'],
-        overpassFilter: `node["amenity"~"restaurant|fast_food|ramen|izakaya|food_court"](around:2000,LAT,LNG);`,
+        overpassFilter: `node["amenity"~"restaurant|fast_food|ramen|izakaya|food_court"](around:2500,LAT,LNG);`,
+        localPools: [
+          {
+            lat: 24.252, lng: 120.718, radius: 15000, area: '臺中市豐原區',
+            places: [
+              { name: '廟東清水排骨麵店', sub: '豐原廟東夜市經典排骨酥麵', lat: 24.2516, lng: 120.7176, mapQuery: '廟東清水排骨麵店 豐原' },
+              { name: '正老牌豐原肉丸', sub: '在地老字號肉丸配貢丸湯', lat: 24.2515, lng: 120.7174, mapQuery: '正老牌豐原肉丸' },
+              { name: '永芳亭扁食肉粽', sub: '廟東老店四神湯與傳統扁食', lat: 24.2514, lng: 120.7175, mapQuery: '永芳亭扁食肉粽 豐原' },
+              { name: '康康豬豬血湯炒麵', sub: '豐原人氣早午餐炒麵綜合湯', lat: 24.2478, lng: 120.7195, mapQuery: '康康豬 豐原' },
+              { name: '豐原太平洋百貨美食街', sub: '多國料理餐廳 • 親子用餐方便', lat: 24.2512, lng: 120.7165, mapQuery: '豐原太平洋百貨' }
+            ]
+          },
+          {
+            lat: 35.7295, lng: 139.7109, radius: 12000, area: '東京池袋',
+            places: [
+              { name: '麵創房 無敵家', sub: '濃厚豚骨叉燒拉麵 • 經典排隊名店', lat: 35.7265, lng: 139.7124, mapQuery: '麵創房 無敵家 池袋' },
+              { name: '敘敘苑 池袋東口站前店', sub: '景觀和牛燒肉 • 午間套餐高 CP 值', lat: 35.7302, lng: 139.7129, mapQuery: '敘敘苑 池袋東口站前店' },
+              { name: '牛舌炭燒 利久', sub: '仙台厚切炭烤牛舌定食 • 直通車站', lat: 35.7289, lng: 139.7105, mapQuery: '牛舌炭燒 利久 池袋' },
+              { name: '迴轉壽司 活 美登利', sub: '超人氣厚切握壽司 • 親子家庭友善', lat: 35.7282, lng: 139.7118, mapQuery: '活 美登利 池袋' },
+              { name: 'Kitchen ABC 池袋東口店', sub: '昭和老牌洋食屋 • 招牌黑咖哩漢堡排', lat: 35.7279, lng: 139.7145, mapQuery: 'Kitchen ABC 池袋東口店' }
+            ]
+          }
+        ],
         fallbackPlaces: [
-          { name: '麵創房 無敵家', sub: '濃厚豚骨叉燒拉麵 • 經典排隊名店', distText: '預設推薦', mapQuery: '麵創房 無敵家 池袋' },
-          { name: '敘敘苑 池袋東口站前店', sub: '景觀和牛燒肉 • 午間套餐高 CP 值', distText: '預設推薦', mapQuery: '敘敘苑 池袋東口站前店' },
-          { name: '牛舌炭燒 利久', sub: '仙台厚切炭烤牛舌定食 • 直通車站', distText: '預設推薦', mapQuery: '牛舌炭燒 利久 池袋' },
-          { name: '迴轉壽司 活 美登利', sub: '超人氣厚切握壽司 • 親子家庭友善', distText: '預設推薦', mapQuery: '活 美登利 池袋' },
-          { name: 'Kitchen ABC 池袋東口店', sub: '昭和老牌洋食屋 • 招牌黑咖哩漢堡排', distText: '預設推薦', mapQuery: 'Kitchen ABC 池袋東口店' }
+          { name: '麵創房 無敵家', sub: '濃厚豚骨叉燒拉麵 • 經典排隊名店', distText: '精選推薦', mapQuery: '麵創房 無敵家 池袋' },
+          { name: '敘敘苑 池袋東口站前店', sub: '景觀和牛燒肉 • 午間套餐高 CP 值', distText: '精選推薦', mapQuery: '敘敘苑 池袋東口站前店' },
+          { name: '牛舌炭燒 利久', sub: '仙台厚切炭烤牛舌定食 • 直通車站', distText: '精選推薦', mapQuery: '牛舌炭燒 利久 池袋' },
+          { name: '迴轉壽司 活 美登利', sub: '超人氣厚切握壽司 • 親子家庭友善', distText: '精選推薦', mapQuery: '活 美登利 池袋' },
+          { name: 'Kitchen ABC 池袋東口店', sub: '昭和老牌洋食屋 • 招牌黑咖哩漢堡排', distText: '精選推薦', mapQuery: 'Kitchen ABC 池袋東口店' }
         ]
       },
       drink: {
         label: '好喝',
         nominatimKeywords: ['咖啡', '飲料', '茶飲'],
         overpassFilter: `
-          node["amenity"~"cafe|bubble_tea|ice_cream|juice_bar|bar"](around:2000,LAT,LNG);
-          node["shop"~"coffee|tea|beverages"](around:2000,LAT,LNG);
+          node["amenity"~"cafe|bubble_tea|ice_cream|juice_bar|bar"](around:2500,LAT,LNG);
+          node["shop"~"coffee|tea|beverages"](around:2500,LAT,LNG);
         `,
+        localPools: [
+          {
+            lat: 24.252, lng: 120.718, radius: 15000, area: '臺中市豐原區',
+            places: [
+              { name: '金樹鳳梨冰', sub: '廟東夜市傳承古早味鳳梨冰與杏仁露', lat: 24.2516, lng: 120.7177, mapQuery: '金樹鳳梨冰 豐原' },
+              { name: '豊榮綠豆沙專門店', sub: '綿密濃郁綠豆沙牛奶 • 豐原人氣飲品', lat: 24.2522, lng: 120.7168, mapQuery: '豊榮綠豆沙 豐原' },
+              { name: '星巴克 豐原向陽門市', sub: '舒適寬敞咖啡空間 • 休憩喝杯拿鐵', lat: 24.2535, lng: 120.7225, mapQuery: '星巴克 豐原向陽門市' },
+              { name: '路易莎咖啡 豐原中正店', sub: '精品手沖咖啡與輕食早午餐', lat: 24.2518, lng: 120.7155, mapQuery: '路易莎咖啡 豐原' },
+              { name: '茶湯會 豐原廟東店', sub: '招牌觀音拿鐵與現調茶飲', lat: 24.2514, lng: 120.7172, mapQuery: '茶湯會 豐原' }
+            ]
+          }
+        ],
         fallbackPlaces: [
-          { name: '猿田彥珈琲', sub: '東京精品手沖咖啡 • 溫潤拿鐵與季節特調', distText: '預設推薦', mapQuery: '猿田彥珈琲 池袋' },
-          { name: 'BLUE BOTTLE 藍瓶咖啡', sub: '清爽單品手沖與現烤列日鬆餅', distText: '預設推薦', mapQuery: 'Blue Bottle Coffee Ikebukuro' },
-          { name: '星巴克臻選烘焙工坊風格店', sub: '限定茶瓦納特調與舒適休憩座位', distText: '預設推薦', mapQuery: 'Starbucks Ikebukuro' },
-          { name: '一〇八抹茶茶廊', sub: '京都宇治現刷抹茶拿鐵與大判燒', distText: '預設推薦', mapQuery: '一〇八抹茶茶廊' },
-          { name: '水果聖代 Takano Fruit Parlor', sub: '日本當季新鮮果汁與聖代下午茶', distText: '預設推薦', mapQuery: 'Takano Fruit Parlor Ikebukuro' }
+          { name: '猿田彥珈琲', sub: '東京精品手沖咖啡 • 溫潤拿鐵與季節特調', distText: '精選推薦', mapQuery: '猿田彥珈琲 池袋' },
+          { name: 'BLUE BOTTLE 藍瓶咖啡', sub: '清爽單品手沖與現烤列日鬆餅', distText: '精選推薦', mapQuery: 'Blue Bottle Coffee Ikebukuro' },
+          { name: '星巴克臻選烘焙工坊風格店', sub: '限定茶瓦納特調與舒適休憩座位', distText: '精選推薦', mapQuery: 'Starbucks Ikebukuro' },
+          { name: '一〇八抹茶茶廊', sub: '京都宇治現刷抹茶拿鐵與大判燒', distText: '精選推薦', mapQuery: '一〇八抹茶茶廊' },
+          { name: '水果聖代 Takano Fruit Parlor', sub: '日本當季新鮮果汁與聖代下午茶', distText: '精選推薦', mapQuery: 'Takano Fruit Parlor Ikebukuro' }
         ]
       },
       walk: {
         label: '好看',
         nominatimKeywords: ['自然景觀', '觀景台', '步道', '瀑布'],
         overpassFilter: `
-          nwr["natural"~"peak|waterfall|spring|cliff|cave_entrance|beach|hot_spring"](around:4000,LAT,LNG);
-          nwr["tourism"~"viewpoint"](around:4000,LAT,LNG);
-          nwr["leisure"~"nature_reserve"](around:4000,LAT,LNG);
+          nwr["natural"~"peak|waterfall|spring|cliff|cave_entrance|beach|hot_spring"](around:4500,LAT,LNG);
+          nwr["tourism"~"viewpoint"](around:4500,LAT,LNG);
+          nwr["leisure"~"nature_reserve"](around:4500,LAT,LNG);
         `,
+        localPools: [
+          {
+            lat: 24.252, lng: 120.718, radius: 15000, area: '臺中市豐原區',
+            places: [
+              { name: '公老坪觀景平台', sub: '俯瞰豐原與大台中盆地夕陽夜景', lat: 24.2585, lng: 120.7512, mapQuery: '公老坪觀景平台 豐原' },
+              { name: '東豐自行車綠廊', sub: '綠蔭隧道與大甲溪河岸自然風光', lat: 24.2672, lng: 120.7358, mapQuery: '東豐自行車綠廊 豐原' },
+              { name: '后豐鐵馬道・大甲溪花樑鋼橋', sub: '壯闊大甲溪河谷與百年鋼橋自然景觀', lat: 24.2745, lng: 120.7215, mapQuery: '大甲溪花樑鋼橋' },
+              { name: '豐原中正公園登山步道', sub: '綠意盎然森林步道 • 呼吸芬多精', lat: 24.2558, lng: 120.7385, mapQuery: '豐原中正公園' },
+              { name: '旱溪水岸景觀步道', sub: '開闊溪畔風光與悠閒散步水岸', lat: 24.2442, lng: 120.7125, mapQuery: '旱溪 豐原' }
+            ]
+          }
+        ],
         fallbackPlaces: [
-          { name: '河口湖北岸富士山觀景步道', sub: '湖面倒映逆富士 • 絕美自然景觀', distText: '預設推薦', mapQuery: '河口湖北岸 富士山' },
-          { name: '忍野八海天然湧泉群', sub: '富士山雪水湧泉 • 清澈見底池塘', distText: '預設推薦', mapQuery: '忍野八海' },
-          { name: '山中湖 平野之濱湖畔', sub: '開闊山湖自然景致 • 晨間天鵝相伴', distText: '預設推薦', mapQuery: '山中湖 平野之濱' },
-          { name: '新倉山淺間公園觀景台', sub: '俯瞰富士山與富士吉田山谷全景', distText: '預設推薦', mapQuery: '新倉山淺間公園' },
-          { name: '白絲瀑布（白糸の滝）', sub: '富士山融雪傾瀉而成的天然絹絲瀑布', distText: '預設推薦', mapQuery: '白糸の滝 富士宮' }
+          { name: '河口湖北岸富士山觀景步道', sub: '湖面倒映逆富士 • 絕美自然景觀', distText: '精選推薦', mapQuery: '河口湖北岸 富士山' },
+          { name: '忍野八海天然湧泉群', sub: '富士山雪水湧泉 • 清澈見底池塘', distText: '精選推薦', mapQuery: '忍野八海' },
+          { name: '山中湖 平野之濱湖畔', sub: '開闊山湖自然景致 • 晨間天鵝相伴', distText: '精選推薦', mapQuery: '山中湖 平野之濱' },
+          { name: '新倉山淺間公園觀景台', sub: '俯瞰富士山與富士吉田山谷全景', distText: '精選推薦', mapQuery: '新倉山淺間公園' },
+          { name: '白絲瀑布（白糸の滝）', sub: '富士山融雪傾瀉而成的天然絹絲瀑布', distText: '精選推薦', mapQuery: '白糸の滝 富士宮' }
         ]
       },
       buy: {
         label: '好買',
         nominatimKeywords: ['超市', '藥妝', '商場'],
         overpassFilter: `
-          node["shop"~"supermarket|convenience|chemist|cosmetics|variety_store|mall|department_store|clothes|shoes|gift"](around:2000,LAT,LNG);
+          node["shop"~"supermarket|convenience|chemist|cosmetics|variety_store|mall|department_store|clothes|shoes|gift"](around:2500,LAT,LNG);
         `,
+        localPools: [
+          {
+            lat: 24.252, lng: 120.718, radius: 15000, area: '臺中市豐原區',
+            places: [
+              { name: '豐原太平洋百貨', sub: '豐原指標百貨商場 • 服飾專櫃與超市', lat: 24.2512, lng: 120.7165, mapQuery: '豐原太平洋百貨' },
+              { name: '家樂福 豐原店', sub: '大型量販賣場 • 生活用品與零食採買', lat: 24.2465, lng: 120.7145, mapQuery: '家樂福 豐原店' },
+              { name: '寶雅 POYA 豐原中正店', sub: '美妝保養與生活雜貨一站購足', lat: 24.2521, lng: 120.7152, mapQuery: '寶雅 豐原' },
+              { name: '屈臣氏 豐原廟東門市', sub: '藥妝保健品與日用品採買', lat: 24.2515, lng: 120.7171, mapQuery: '屈臣氏 豐原' },
+              { name: '全聯福利中心 豐原旗艦店', sub: '生鮮蔬果與家庭日常補貨', lat: 24.2542, lng: 120.7205, mapQuery: '全聯 豐原' }
+            ]
+          }
+        ],
         fallbackPlaces: [
-          { name: '唐吉軻德 池袋東口站前店', sub: '24小時營業 • 零食藥妝伴手禮一次掃貨', distText: '預設推薦', mapQuery: '唐吉軻德 池袋東口站前店' },
-          { name: 'BicCamera 池袋本店', sub: '家電相機與生活選物 • 享旅客免稅優惠', distText: '預設推薦', mapQuery: 'BicCamera 池袋本店' },
-          { name: '松本清 池袋東口店', sub: '人氣日本藥妝保養品與常備保健品', distText: '預設推薦', mapQuery: '松本清 池袋東口店' },
-          { name: 'Standard Products 澀谷 Mark City', sub: '大創質感生活選物品牌 • 簡約日系雜貨', distText: '預設推薦', mapQuery: 'Standard Products 澀谷 Mark City' },
-          { name: '成田 AEON 購物中心', sub: '大型連鎖超市與服飾雜貨 • 回國前最後補貨', distText: '預設推薦', mapQuery: 'AEON Mall Narita' }
+          { name: '唐吉軻德 池袋東口站前店', sub: '24小時營業 • 零食藥妝伴手禮一次掃貨', distText: '精選推薦', mapQuery: '唐吉軻德 池袋東口站前店' },
+          { name: 'BicCamera 池袋本店', sub: '家電相機與生活選物 • 享旅客免稅優惠', distText: '精選推薦', mapQuery: 'BicCamera 池袋本店' },
+          { name: '松本清 池袋東口店', sub: '人氣日本藥妝保養品與常備保健品', distText: '精選推薦', mapQuery: '松本清 池袋東口店' },
+          { name: 'Standard Products 澀谷 Mark City', sub: '大創質感生活選物品牌 • 簡約日系雜貨', distText: '精選推薦', mapQuery: 'Standard Products 澀谷 Mark City' },
+          { name: '成田 AEON 購物中心', sub: '大型連鎖超市與服飾雜貨 • 回國前最後補貨', distText: '精選推薦', mapQuery: 'AEON Mall Narita' }
         ]
       },
       play: {
         label: '好玩',
         nominatimKeywords: ['公園', '博物館', '美術館', '遊樂場', '水族館', '動物園', '寺廟', '神社'],
         overpassFilter: `
-          nwr["leisure"~"park|garden|playground|amusement_arcade|water_park"](around:3000,LAT,LNG);
-          nwr["tourism"~"museum|gallery|theme_park|aquarium|zoo|attraction"](around:3000,LAT,LNG);
-          nwr["amenity"~"place_of_worship|arts_centre|planetarium"](around:3000,LAT,LNG);
-          nwr["historic"~"temple|shrine|castle|memorial|monument"](around:3000,LAT,LNG);
+          nwr["leisure"~"park|garden|playground|amusement_arcade|water_park"](around:3500,LAT,LNG);
+          nwr["tourism"~"museum|gallery|theme_park|aquarium|zoo|attraction"](around:3500,LAT,LNG);
+          nwr["amenity"~"place_of_worship|arts_centre|planetarium"](around:3500,LAT,LNG);
+          nwr["historic"~"temple|shrine|castle|memorial|monument"](around:3500,LAT,LNG);
         `,
+        localPools: [
+          {
+            lat: 24.252, lng: 120.718, radius: 15000, area: '臺中市豐原區',
+            places: [
+              { name: '豐原慈濟宮（媽祖廟）', sub: '百年歷史古剎參拜 • 廟東商圈文化地標', lat: 24.2517, lng: 120.7173, mapQuery: '豐原慈濟宮' },
+              { name: '葫蘆墩公園', sub: '軟埤仔溪水岸花博公園 • 親子散步遊憩', lat: 24.2605, lng: 120.7168, mapQuery: '葫蘆墩公園 豐原' },
+              { name: '台灣氣球博物館', sub: '全台唯一氣球觀光工廠 • 手作 DIY 體驗', lat: 24.2489, lng: 120.6968, mapQuery: '台灣氣球博物館' },
+              { name: '豐原漆藝館', sub: '台灣首座公立漆藝博物館 • 認識傳統工藝', lat: 24.2548, lng: 120.7365, mapQuery: '豐原漆藝館' },
+              { name: '豐圳公園', sub: '綠意草地與兒童遊樂場設施 • 社區休憩公園', lat: 24.2562, lng: 120.7115, mapQuery: '豐圳公園 豐原' }
+            ]
+          }
+        ],
         fallbackPlaces: [
-          { name: '河口湖音樂盒之森美術館', sub: '歐風童話庭園與自動演奏樂器博物館', distText: '預設推薦', mapQuery: '河口湖音樂盒之森美術館' },
-          { name: '富士急樂園', sub: '富士山腳下經典遊樂場與主題園區', distText: '預設推薦', mapQuery: '富士急樂園' },
-          { name: '上野恩賜公園', sub: '博物館與美術館林立的東京人氣文化公園', distText: '預設推薦', mapQuery: '上野恩賜公園' },
-          { name: '陽光水族館（Sunshine Aquarium）', sub: '池袋高空都市型水族館 • 親子同樂推薦', distText: '預設推薦', mapQuery: '陽光水族館 池袋' },
-          { name: '成田山新勝寺＆成田山公園', sub: '千年歷史古剎參拜與廣闊日式庭園公園', distText: '預設推薦', mapQuery: '成田山新勝寺' }
+          { name: '河口湖音樂盒之森美術館', sub: '歐風童話庭園與自動演奏樂器博物館', distText: '精選推薦', mapQuery: '河口湖音樂盒之森美術館' },
+          { name: '富士急樂園', sub: '富士山腳下經典遊樂場與主題園區', distText: '精選推薦', mapQuery: '富士急樂園' },
+          { name: '上野恩賜公園', sub: '博物館與美術館林立的東京人氣文化公園', distText: '精選推薦', mapQuery: '上野恩賜公園' },
+          { name: '陽光水族館（Sunshine Aquarium）', sub: '池袋高空都市型水族館 • 親子同樂推薦', distText: '精選推薦', mapQuery: '陽光水族館 池袋' },
+          { name: '成田山新勝寺＆成田山公園', sub: '千年歷史古剎參拜與廣闊日式庭園公園', distText: '精選推薦', mapQuery: '成田山新勝寺' }
         ]
       }
     };
+
+    function fetchJsonp(url, timeoutMs = 4500) {
+      return new Promise((resolve) => {
+        const cbName = 'jp2027_jsonp_' + Date.now() + '_' + Math.floor(Math.random() * 100000);
+        const script = document.createElement('script');
+        let finished = false;
+        const cleanup = () => {
+          if (script.parentNode) script.parentNode.removeChild(script);
+          try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+        };
+        const timer = setTimeout(() => {
+          if (finished) return;
+          finished = true;
+          cleanup();
+          resolve(null);
+        }, timeoutMs);
+
+        window[cbName] = (data) => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          cleanup();
+          resolve(data);
+        };
+        script.onerror = () => {
+          if (finished) return;
+          finished = true;
+          clearTimeout(timer);
+          cleanup();
+          resolve(null);
+        };
+        script.src = `${url}&callback=${cbName}`;
+        document.head.appendChild(script);
+      });
+    }
+
+    function getLocalSmartPoolPlaces(lat, lng, categoryKey) {
+      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
+      const pools = meta.localPools || [];
+      for (const pool of pools) {
+        const distToCenter = calcDistanceMeters(lat, lng, pool.lat, pool.lng);
+        if (distToCenter <= (pool.radius || 15000)) {
+          return pool.places
+            .map((p) => {
+              const meters = p.lat && p.lng ? calcDistanceMeters(lat, lng, p.lat, p.lng) : distToCenter;
+              return {
+                name: p.name,
+                sub: p.sub,
+                meters,
+                distText: formatDistanceLabel(meters),
+                lat: p.lat,
+                lng: p.lng,
+                mapQuery: p.mapQuery || p.name
+              };
+            })
+            .sort((a, b) => a.meters - b.meters);
+        }
+      }
+      return [];
+    }
 
     async function fetchNominatimBackupPlaces(lat, lng, categoryKey) {
       const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
@@ -2955,82 +3085,48 @@
       const seen = new Set();
       const results = [];
 
-      // 1. 優先使用世界級 CDN 的維基百科地理周邊 API (台灣與日本均 0.2 秒秒回，永不觸發頻率封鎖)
+      // 1. 使用 JSONP 呼叫維基百科地理周邊 API（完全不受 CORS 與 Safari 行動網路限制）
       const wikiLang = (lng >= 119.5 && lng <= 122.5 && lat >= 21.8 && lat <= 25.5) ? 'zh' : 'ja';
-      try {
-        const wikiUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat.toFixed(5)}|${lng.toFixed(5)}&gsradius=6000&gslimit=40&format=json&origin=*`;
-        const wRes = await fetch(wikiUrl);
-        if (wRes.ok) {
-          const wData = await wRes.json();
-          const geoList = wData?.query?.geosearch || [];
-          const filterRegexMap = {
-            eat: /(夜市|美食|餐廳|小吃|拉麵|壽司|燒肉|食堂|市場|麺|寿司|焼肉|料理|カフェ)/,
-            drink: /(咖啡|茶|飲|冰|甜點|喫茶|珈琲|カフェ|スイーツ)/,
-            walk: /(山|溪|河|湖|海|瀑布|步道|森林|坪|谷|峽|池|泉|嶺|峰|觀景|風景|峠|滝|湖|岬|展望)/,
-            buy: /(商場|百貨|市場|夜市|老街|商圈|購物|書店|車站|駅|通り|商店街|モール|マーケット)/,
-            play: /(公園|宮|寺|廟|祠|神社|博物館|美術館|紀念館|樂園|遊樂|水族館|動物園|古蹟|書院|園區|城|館|園|堂)/
-          };
-          const rx = filterRegexMap[categoryKey] || /.*/;
-          for (const g of geoList) {
-            const title = (g.title || '').trim();
-            if (!title || !rx.test(title)) continue;
-            if (/(區|市|縣|鄉|鎮|里|村|線|公路|國道|省道|中學|小學|國中|國小|高中|大學|醫院|診所|分局|派出所)$/.test(title)) continue;
-            const norm = title.replace(/\s+/g, '').toLowerCase();
-            if (seen.has(norm)) continue;
-            seen.add(norm);
-            const meters = Math.round(g.dist || calcDistanceMeters(lat, lng, g.lat, g.lon));
-            results.push({
-              name: title,
-              sub: `周邊${meta.label}地標`,
-              meters,
-              distText: formatDistanceLabel(meters),
-              lat: g.lat,
-              lng: g.lon,
-              mapQuery: `${title} ${areaPrefix}`.trim()
-            });
-          }
-        }
-      } catch (e) {}
+      const wikiUrl = `https://${wikiLang}.wikipedia.org/w/api.php?action=query&list=geosearch&gscoord=${lat.toFixed(5)}|${lng.toFixed(5)}&gsradius=8000&gslimit=50&format=json`;
+      const wData = await fetchJsonp(wikiUrl, 4500);
+      const geoList = wData?.query?.geosearch || [];
 
-      // 2. 若維基百科周邊不足 5 筆，再用 Photon API 補充周邊地點
+      const filterRegexMap = {
+        eat: /(夜市|美食|餐廳|小吃|拉麵|壽司|燒肉|食堂|市場|麺|寿司|焼肉|料理|カフェ)/,
+        drink: /(咖啡|茶|飲|冰|甜點|喫茶|珈琲|カフェ|スイーツ)/,
+        walk: /(山|溪|河|湖|海|瀑布|步道|森林|坪|谷|峽|池|泉|嶺|峰|觀景|風景|峠|滝|岬|展望)/,
+        buy: /(商場|百貨|市場|夜市|老街|商圈|購物|書店|車站|駅|通り|商店街|モール|マーケット)/,
+        play: /(公園|宮|寺|廟|祠|神社|博物館|美術館|紀念館|樂園|遊樂|水族館|動物園|古蹟|書院|園區|城|館|園|堂)/
+      };
+      const rx = filterRegexMap[categoryKey] || /.*/;
+
+      for (const g of geoList) {
+        const title = (g.title || '').trim();
+        if (!title || !rx.test(title)) continue;
+        if (/(區|市|縣|鄉|鎮|里|村|線|公路|國道|省道|中學|小學|國中|國小|高中|大學|醫院|診所|分局|派出所)$/.test(title)) continue;
+        const norm = title.replace(/\s+/g, '').toLowerCase();
+        if (seen.has(norm)) continue;
+        seen.add(norm);
+        const meters = Math.round(g.dist || calcDistanceMeters(lat, lng, g.lat, g.lon));
+        results.push({
+          name: title,
+          sub: `周邊${meta.label}地標`,
+          meters,
+          distText: formatDistanceLabel(meters),
+          lat: g.lat,
+          lng: g.lon,
+          mapQuery: `${title} ${areaPrefix}`.trim()
+        });
+      }
+
+      // 2. 若不足 5 筆，合併在地生活圈真實精選清單（包含豐原區廟東/慈濟宮/葫蘆墩公園/氣球博物館等）
       if (results.length < 5) {
-        const keywords = meta.nominatimKeywords.slice(0, 3);
-        for (const kw of keywords) {
-          if (results.length >= 5) break;
-          const q = areaPrefix ? `${areaPrefix} ${kw}` : kw;
-          const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&limit=6`;
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(), 4500);
-          try {
-            const res = await fetch(url, { signal: controller.signal });
-            clearTimeout(timer);
-            if (!res.ok) continue;
-            const data = await res.json();
-            const features = Array.isArray(data.features) ? data.features : [];
-            for (const f of features) {
-              const props = f.properties || {};
-              const coords = f.geometry?.coordinates || [];
-              const rawName = (props.name || '').trim();
-              const normName = rawName.replace(/\s+/g, '').toLowerCase();
-              if (!rawName || seen.has(normName) || rawName === areaPrefix) continue;
-              const pLng = parseFloat(coords[0]);
-              const pLat = parseFloat(coords[1]);
-              if (isNaN(pLat) || isNaN(pLng)) continue;
-              const meters = calcDistanceMeters(lat, lng, pLat, pLng);
-              if (meters > 8000) continue;
-              seen.add(normName);
-              results.push({
-                name: rawName,
-                sub: `周邊${meta.label}推薦`,
-                meters,
-                distText: formatDistanceLabel(meters),
-                lat: pLat,
-                lng: pLng,
-                mapQuery: `${rawName} ${areaPrefix}`.trim()
-              });
-            }
-          } catch (e) {
-            clearTimeout(timer);
+        const localSmart = getLocalSmartPoolPlaces(lat, lng, categoryKey);
+        for (const item of localSmart) {
+          const norm = item.name.replace(/\s+/g, '').toLowerCase();
+          if (!seen.has(norm)) {
+            seen.add(norm);
+            results.push(item);
           }
         }
       }
@@ -3081,10 +3177,9 @@
         return parsed.slice(0, 5);
       };
 
-      // 只發送單一輕量 GET 請求至 Overpass，避免多節點並行造成 4G IP 頻率冷卻
       const singleOverpassAttempt = (async () => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
+        const timer = setTimeout(() => controller.abort(), 4500);
         try {
           const url = `https://overpass-api.de/api/interpreter?data=${encodeURIComponent(query)}`;
           const res = await fetch(url, { signal: controller.signal });
@@ -3098,7 +3193,6 @@
         }
       })();
 
-      // 同步啟動高速維基百科 Geosearch + Photon 備援（0.2 秒內必回傳）
       const backupAttempt = fetchNominatimBackupPlaces(lat, lng, categoryKey).catch(() => []);
 
       const [overpassResult, backupResult] = await Promise.all([singleOverpassAttempt, backupAttempt]);
