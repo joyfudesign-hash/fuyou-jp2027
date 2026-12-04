@@ -2948,38 +2948,40 @@
     async function fetchNominatimBackupPlaces(lat, lng, categoryKey) {
       const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
       const areaPrefix = choiceState.areaLabel || '';
-      const delta = 0.025;
+      const delta = 0.035;
       const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
       const seen = new Set();
       const results = [];
 
-      for (const kw of (meta.nominatimKeywords || [meta.label])) {
-        if (results.length >= 5) break;
-        try {
-          const q = `${areaPrefix} ${kw}`.trim();
-          const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&viewbox=${viewbox}&bounded=1&limit=8&accept-language=zh-TW`;
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          const list = await res.json();
-          for (const item of list) {
-            const rawName = (item.name || (item.display_name || '').split(',')[0] || '').trim();
-            if (!rawName || seen.has(rawName) || rawName === areaPrefix) continue;
-            seen.add(rawName);
-            const pLat = parseFloat(item.lat);
-            const pLng = parseFloat(item.lon);
-            const meters = calcDistanceMeters(lat, lng, pLat, pLng);
-            results.push({
-              name: rawName,
-              sub: `周邊${meta.label}推薦`,
-              meters,
-              distText: formatDistanceLabel(meters),
-              lat: pLat,
-              lng: pLng,
-              mapQuery: `${rawName} ${areaPrefix}`.trim()
-            });
-            if (results.length >= 5) break;
-          }
-        } catch (e) {}
+      const requests = (meta.nominatimKeywords || [meta.label]).map(async (kw) => {
+        const q = `${areaPrefix} ${kw}`.trim();
+        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&viewbox=${viewbox}&limit=8&accept-language=zh-TW`;
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        return await res.json();
+      });
+
+      const settled = await Promise.allSettled(requests);
+      for (const s of settled) {
+        if (s.status !== 'fulfilled' || !Array.isArray(s.value)) continue;
+        for (const item of s.value) {
+          const rawName = (item.name || (item.display_name || '').split(',')[0] || '').trim();
+          if (!rawName || seen.has(rawName) || rawName === areaPrefix) continue;
+          const pLat = parseFloat(item.lat);
+          const pLng = parseFloat(item.lon);
+          const meters = calcDistanceMeters(lat, lng, pLat, pLng);
+          if (meters > 8000) continue;
+          seen.add(rawName);
+          results.push({
+            name: rawName,
+            sub: `周邊${meta.label}推薦`,
+            meters,
+            distText: formatDistanceLabel(meters),
+            lat: pLat,
+            lng: pLng,
+            mapQuery: `${rawName} ${areaPrefix}`.trim()
+          });
+        }
       }
       results.sort((a, b) => a.meters - b.meters);
       return results.slice(0, 5);
@@ -2991,11 +2993,10 @@
         .replace(/LAT/g, lat.toFixed(6))
         .replace(/LNG/g, lng.toFixed(6));
 
-      const query = `[out:json][timeout:6];(${bodyFilter});out body 40;`;
+      const query = `[out:json][timeout:5];(${bodyFilter});out body 35;`;
       const endpoints = [
         'https://overpass.kumi.systems/api/interpreter',
-        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-        'https://overpass-api.de/api/interpreter'
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
       ];
 
       const parseElements = (elements) => {
@@ -3031,9 +3032,9 @@
         return parsed.slice(0, 5);
       };
 
-      const attempts = endpoints.map(async (endpoint) => {
+      const overpassAttempts = endpoints.map(async (endpoint) => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 5000);
+        const timer = setTimeout(() => controller.abort(), 3800);
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
@@ -3053,10 +3054,16 @@
         }
       });
 
+      const nominatimAttempt = (async () => {
+        const res = await fetchNominatimBackupPlaces(lat, lng, categoryKey);
+        if (!res || res.length === 0) throw new Error('nominatim empty');
+        return res;
+      })();
+
       try {
-        return await Promise.any(attempts);
+        return await Promise.any([...overpassAttempts, nominatimAttempt]);
       } catch (e) {
-        return await fetchNominatimBackupPlaces(lat, lng, categoryKey);
+        return [];
       }
     }
 
