@@ -2875,7 +2875,8 @@
     const choiceCategoryMeta = {
       eat: {
         label: '好吃',
-        overpassFilter: `nwr["amenity"~"restaurant|fast_food|ramen|izakaya|food_court"](around:2500,LAT,LNG);`,
+        nominatimKeywords: ['餐廳', '小吃', '拉麵'],
+        overpassFilter: `node["amenity"~"restaurant|fast_food|ramen|izakaya|food_court"](around:2000,LAT,LNG);`,
         fallbackPlaces: [
           { name: '麵創房 無敵家', sub: '濃厚豚骨叉燒拉麵 • 經典排隊名店', distText: '預設推薦', mapQuery: '麵創房 無敵家 池袋' },
           { name: '敘敘苑 池袋東口站前店', sub: '景觀和牛燒肉 • 午間套餐高 CP 值', distText: '預設推薦', mapQuery: '敘敘苑 池袋東口站前店' },
@@ -2886,9 +2887,10 @@
       },
       drink: {
         label: '好喝',
+        nominatimKeywords: ['咖啡', '飲料', '茶飲'],
         overpassFilter: `
-          nwr["amenity"~"cafe|bubble_tea|ice_cream|juice_bar|bar"](around:2500,LAT,LNG);
-          nwr["shop"~"coffee|tea|beverages"](around:2500,LAT,LNG);
+          node["amenity"~"cafe|bubble_tea|ice_cream|juice_bar|bar"](around:2000,LAT,LNG);
+          node["shop"~"coffee|tea|beverages"](around:2000,LAT,LNG);
         `,
         fallbackPlaces: [
           { name: '猿田彥珈琲', sub: '東京精品手沖咖啡 • 溫潤拿鐵與季節特調', distText: '預設推薦', mapQuery: '猿田彥珈琲 池袋' },
@@ -2900,10 +2902,11 @@
       },
       walk: {
         label: '好逛',
+        nominatimKeywords: ['公園', '百貨', '商圈'],
         overpassFilter: `
-          nwr["leisure"~"park|garden"](around:3000,LAT,LNG);
-          nwr["tourism"~"museum|gallery|viewpoint"](around:3000,LAT,LNG);
-          nwr["shop"~"mall|department_store"](around:3000,LAT,LNG);
+          node["leisure"~"park|garden"](around:2500,LAT,LNG);
+          node["tourism"~"museum|gallery|viewpoint"](around:2500,LAT,LNG);
+          node["shop"~"mall|department_store"](around:2500,LAT,LNG);
         `,
         fallbackPlaces: [
           { name: 'Sunshine City 太陽城', sub: '超大型複合商場 • 水族館與展望台好逛整天', distText: '預設推薦', mapQuery: 'Sunshine City Ikebukuro' },
@@ -2915,21 +2918,23 @@
       },
       buy: {
         label: '好買',
-        overpassFilter: `nwr["shop"~"supermarket|chemist|cosmetics|variety_store|gift|clothes|shoes|convenience|department_store"](around:2500,LAT,LNG);`,
+        nominatimKeywords: ['超市', '藥妝', '商店'],
+        overpassFilter: `node["shop"~"supermarket|chemist|cosmetics|variety_store|gift|clothes|shoes|convenience|department_store"](around:2000,LAT,LNG);`,
         fallbackPlaces: [
           { name: '唐吉軻德 驚安殿堂', sub: '零食伴手禮、藥妝雜貨一站式掃貨', distText: '預設推薦', mapQuery: 'Don Quijote Ikebukuro' },
           { name: '松本清藥妝店', sub: '日本必買常備藥品、美妝保養與免稅優惠', distText: '預設推薦', mapQuery: 'Matsumoto Kiyoshi Ikebukuro' },
           { name: 'BIC CAMERA 電器旗艦店', sub: '家電、相機配件、玩具模型與免稅購物', distText: '預設推薦', mapQuery: 'Bic Camera Ikebukuro' },
-          { name: 'LOFT 生活雜貨館', sub: '日本文具手帳、創意小物與季節選品', distText: '預設推薦', mapQuery: 'Ikebukuro Loft' },
+          { name: 'LOFT 生活雜貨館', sub: '日本文具手帳、創意小物與季節選品', distText: '預設推薦', mapQuery: 'Ikeburo Loft' },
           { name: 'Standard Products / DAISO', sub: '高質感日系居家選物與平價好物', distText: '預設推薦', mapQuery: 'Standard Products Shibuya' }
         ]
       },
       play: {
         label: '好玩',
+        nominatimKeywords: ['景點', '寺廟', '遊樂'],
         overpassFilter: `
-          nwr["tourism"~"attraction|theme_park|aquarium|zoo|viewpoint"](around:3500,LAT,LNG);
-          nwr["amenity"~"cinema|theatre|arcade"](around:3500,LAT,LNG);
-          nwr["historic"~"temple|shrine|castle|memorial"](around:3500,LAT,LNG);
+          node["tourism"~"attraction|theme_park|aquarium|zoo|viewpoint"](around:3000,LAT,LNG);
+          node["amenity"~"cinema|theatre|arcade"](around:3000,LAT,LNG);
+          node["historic"~"temple|shrine|castle|memorial"](around:3000,LAT,LNG);
         `,
         fallbackPlaces: [
           { name: '陽光水族館 (Sunshine Aquarium)', sub: '屋頂天空企鵝與夢幻水母空間 • 親子必玩', distText: '預設推薦', mapQuery: 'Sunshine Aquarium' },
@@ -2940,15 +2945,118 @@
         ]
       }
     };
+    async function fetchNominatimBackupPlaces(lat, lng, categoryKey) {
+      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
+      const areaPrefix = choiceState.areaLabel || '';
+      const delta = 0.025;
+      const viewbox = `${(lng - delta).toFixed(4)},${(lat + delta).toFixed(4)},${(lng + delta).toFixed(4)},${(lat - delta).toFixed(4)}`;
+      const seen = new Set();
+      const results = [];
 
-    function initChoiceHelper() {
-      renderChoicePlaces(choiceCategoryMeta.eat.fallbackPlaces, true);
+      for (const kw of (meta.nominatimKeywords || [meta.label])) {
+        if (results.length >= 5) break;
+        try {
+          const q = `${areaPrefix} ${kw}`.trim();
+          const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&viewbox=${viewbox}&bounded=1&limit=8&accept-language=zh-TW`;
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          const list = await res.json();
+          for (const item of list) {
+            const rawName = (item.name || (item.display_name || '').split(',')[0] || '').trim();
+            if (!rawName || seen.has(rawName) || rawName === areaPrefix) continue;
+            seen.add(rawName);
+            const pLat = parseFloat(item.lat);
+            const pLng = parseFloat(item.lon);
+            const meters = calcDistanceMeters(lat, lng, pLat, pLng);
+            results.push({
+              name: rawName,
+              sub: `周邊${meta.label}推薦`,
+              meters,
+              distText: formatDistanceLabel(meters),
+              lat: pLat,
+              lng: pLng,
+              mapQuery: `${rawName} ${areaPrefix}`.trim()
+            });
+            if (results.length >= 5) break;
+          }
+        } catch (e) {}
+      }
+      results.sort((a, b) => a.meters - b.meters);
+      return results.slice(0, 5);
     }
 
-    function ensureChoiceLocationReady() {
-      if (!choiceState.hasAttemptedAutoLocate && !choiceState.coords) {
-        choiceState.hasAttemptedAutoLocate = true;
-        locateAndFetchChoices(false);
+    async function fetchNearbyOverpassPlaces(lat, lng, categoryKey) {
+      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
+      const bodyFilter = meta.overpassFilter
+        .replace(/LAT/g, lat.toFixed(6))
+        .replace(/LNG/g, lng.toFixed(6));
+
+      const query = `[out:json][timeout:6];(${bodyFilter});out body 40;`;
+      const endpoints = [
+        'https://overpass.kumi.systems/api/interpreter',
+        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+        'https://overpass-api.de/api/interpreter'
+      ];
+
+      const parseElements = (elements) => {
+        const seenNames = new Set();
+        const parsed = [];
+        for (const el of elements) {
+          const tags = el.tags || {};
+          const rawName = tags['name:zh-Hant'] || tags['name:zh'] || tags.name || tags['name:ja'] || tags['name:en'];
+          if (!rawName) continue;
+          const cleanName = rawName.trim();
+          if (seenNames.has(cleanName)) continue;
+
+          const pLat = el.lat ?? el.center?.lat;
+          const pLng = el.lon ?? el.center?.lon;
+          if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
+
+          seenNames.add(cleanName);
+          const meters = calcDistanceMeters(lat, lng, pLat, pLng);
+          const subType = translateOsmTag(tags);
+          const street = tags['addr:street'] ? ` • ${tags['addr:street']}` : '';
+
+          parsed.push({
+            name: cleanName,
+            sub: `${subType}${street}`,
+            meters,
+            distText: formatDistanceLabel(meters),
+            lat: pLat,
+            lng: pLng,
+            mapQuery: `${cleanName} ${choiceState.areaLabel || ''}`.trim()
+          });
+        }
+        parsed.sort((a, b) => a.meters - b.meters);
+        return parsed.slice(0, 5);
+      };
+
+      const attempts = endpoints.map(async (endpoint) => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 5000);
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
+            body: `data=${encodeURIComponent(query)}`,
+            signal: controller.signal
+          });
+          clearTimeout(timer);
+          if (!res.ok) throw new Error('bad status');
+          const json = await res.json();
+          const result = parseElements(Array.isArray(json.elements) ? json.elements : []);
+          if (result.length === 0) throw new Error('empty');
+          return result;
+        } catch (err) {
+          clearTimeout(timer);
+          throw err;
+        }
+      });
+
+      try {
+        return await Promise.any(attempts);
+      } catch (e) {
+        return await fetchNominatimBackupPlaces(lat, lng, categoryKey);
       }
     }
 
@@ -3033,79 +3141,15 @@
       }
     }
 
-    async function fetchNearbyOverpassPlaces(lat, lng, categoryKey) {
-      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
-      const bodyFilter = meta.overpassFilter
-        .replace(/LAT/g, lat.toFixed(6))
-        .replace(/LNG/g, lng.toFixed(6));
+    function initChoiceHelper() {
+      const meta = choiceCategoryMeta[choiceState.currentCategory] || choiceCategoryMeta.eat;
+      renderChoicePlaces(meta.fallbackPlaces, true);
+    }
 
-      const query = `[out:json][timeout:8];(${bodyFilter});out center tags 45;`;
-      const endpoints = [
-        'https://overpass.kumi.systems/api/interpreter',
-        'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
-        'https://overpass-api.de/api/interpreter'
-      ];
-
-      const parseElements = (elements) => {
-        const seenNames = new Set();
-        const parsed = [];
-        for (const el of elements) {
-          const tags = el.tags || {};
-          const rawName = tags['name:zh-Hant'] || tags['name:zh'] || tags.name || tags['name:ja'] || tags['name:en'];
-          if (!rawName) continue;
-          const cleanName = rawName.trim();
-          if (seenNames.has(cleanName)) continue;
-
-          const pLat = el.lat ?? el.center?.lat;
-          const pLng = el.lon ?? el.center?.lon;
-          if (typeof pLat !== 'number' || typeof pLng !== 'number') continue;
-
-          seenNames.add(cleanName);
-          const meters = calcDistanceMeters(lat, lng, pLat, pLng);
-          const subType = translateOsmTag(tags);
-          const street = tags['addr:street'] ? ` • ${tags['addr:street']}` : '';
-
-          parsed.push({
-            name: cleanName,
-            sub: `${subType}${street}`,
-            meters,
-            distText: formatDistanceLabel(meters),
-            lat: pLat,
-            lng: pLng,
-            mapQuery: `${cleanName} ${choiceState.areaLabel || ''}`.trim()
-          });
-        }
-        parsed.sort((a, b) => a.meters - b.meters);
-        return parsed.slice(0, 5);
-      };
-
-      // 同時向多個高速節點發起競速查詢，誰先回傳有效結果就立刻採用（大幅縮短等待時間）
-      const attempts = endpoints.map(async (endpoint) => {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 7500);
-        try {
-          const res = await fetch(endpoint, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8' },
-            body: `data=${encodeURIComponent(query)}`,
-            signal: controller.signal
-          });
-          clearTimeout(timer);
-          if (!res.ok) throw new Error('bad status');
-          const json = await res.json();
-          const result = parseElements(Array.isArray(json.elements) ? json.elements : []);
-          if (result.length === 0) throw new Error('empty');
-          return result;
-        } catch (err) {
-          clearTimeout(timer);
-          throw err;
-        }
-      });
-
-      try {
-        return await Promise.any(attempts);
-      } catch (e) {
-        return [];
+    function ensureChoiceLocationReady() {
+      if (!choiceState.coords && !choiceState.hasAttemptedAutoLocate) {
+        choiceState.hasAttemptedAutoLocate = true;
+        locateAndFetchChoices(false);
       }
     }
 
