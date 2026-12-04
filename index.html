@@ -2955,45 +2955,47 @@
       const seen = new Set();
       const results = [];
 
-      const requests = meta.nominatimKeywords.map(async (kw) => {
+      // 改用高速無頻率限制的 Photon API (支援座標周邊距離加權) 進行序列/合併查詢
+      const keywords = meta.nominatimKeywords.slice(0, 4);
+      for (const kw of keywords) {
+        if (results.length >= 5) break;
         const q = areaPrefix ? `${areaPrefix} ${kw}` : kw;
-        const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&q=${encodeURIComponent(q)}&limit=8&accept-language=zh-TW`;
+        const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}&limit=6`;
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 3500);
+        const timer = setTimeout(() => controller.abort(), 5000);
         try {
           const res = await fetch(url, { signal: controller.signal });
           clearTimeout(timer);
-          if (!res.ok) return [];
-          return await res.json();
+          if (!res.ok) continue;
+          const data = await res.json();
+          const features = Array.isArray(data.features) ? data.features : [];
+          for (const f of features) {
+            const props = f.properties || {};
+            const coords = f.geometry?.coordinates || [];
+            const rawName = (props.name || '').trim();
+            const normName = rawName.replace(/\s+/g, '').toLowerCase();
+            if (!rawName || seen.has(normName) || rawName === areaPrefix) continue;
+            const pLng = parseFloat(coords[0]);
+            const pLat = parseFloat(coords[1]);
+            if (isNaN(pLat) || isNaN(pLng)) continue;
+            const meters = calcDistanceMeters(lat, lng, pLat, pLng);
+            if (meters > 8000) continue;
+            seen.add(normName);
+            results.push({
+              name: rawName,
+              sub: `周邊${meta.label}推薦`,
+              meters,
+              distText: formatDistanceLabel(meters),
+              lat: pLat,
+              lng: pLng,
+              mapQuery: `${rawName} ${areaPrefix}`.trim()
+            });
+          }
         } catch (e) {
           clearTimeout(timer);
-          return [];
-        }
-      });
-
-      const settled = await Promise.allSettled(requests);
-      for (const s of settled) {
-        if (s.status !== 'fulfilled' || !Array.isArray(s.value)) continue;
-        for (const item of s.value) {
-          const rawName = (item.name || (item.display_name || '').split(',')[0] || '').trim();
-          const normName = rawName.replace(/\s+/g, '').toLowerCase();
-          if (!rawName || seen.has(normName) || rawName === areaPrefix) continue;
-          const pLat = parseFloat(item.lat);
-          const pLng = parseFloat(item.lon);
-          const meters = calcDistanceMeters(lat, lng, pLat, pLng);
-          if (meters > 8000) continue;
-          seen.add(normName);
-          results.push({
-            name: rawName,
-            sub: `周邊${meta.label}推薦`,
-            meters,
-            distText: formatDistanceLabel(meters),
-            lat: pLat,
-            lng: pLng,
-            mapQuery: `${rawName} ${areaPrefix}`.trim()
-          });
         }
       }
+
       results.sort((a, b) => a.meters - b.meters);
       return results.slice(0, 5);
     }
@@ -3004,8 +3006,9 @@
         .replace(/LAT/g, lat.toFixed(6))
         .replace(/LNG/g, lng.toFixed(6));
 
-      const query = `[out:json][timeout:5];(${bodyFilter});out center 40;`;
+      const query = `[out:json][timeout:8];(${bodyFilter});out center 45;`;
       const endpoints = [
+        'https://overpass-api.de/api/interpreter',
         'https://overpass.kumi.systems/api/interpreter',
         'https://maps.mail.ru/osm/tools/overpass/api/interpreter'
       ];
@@ -3046,7 +3049,7 @@
 
       const overpassAttempts = endpoints.map(async (endpoint) => {
         const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), 4200);
+        const timer = setTimeout(() => controller.abort(), 8500);
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
@@ -3066,9 +3069,9 @@
         }
       });
 
-      const nominatimAttempt = fetchNominatimBackupPlaces(lat, lng, categoryKey).catch(() => []);
+      const backupAttempt = fetchNominatimBackupPlaces(lat, lng, categoryKey).catch(() => []);
 
-      // 優先等待 Overpass（含公園多邊形區域中心點），若不足 5 筆再與 Nominatim 合併去重湊滿 5 筆
+      // 優先等待 Overpass（含公園、寺廟、自然風景區），若不足 5 筆再與 Photon 備援合併去重湊滿 5 筆
       let overpassResult = [];
       try {
         overpassResult = await Promise.any(overpassAttempts);
@@ -3080,7 +3083,7 @@
         return overpassResult.slice(0, 5);
       }
 
-      const backupResult = await nominatimAttempt;
+      const backupResult = await backupAttempt;
       const merged = [...overpassResult];
       const seenMerged = new Set(merged.map((m) => m.name.replace(/\s+/g, '').toLowerCase()));
       for (const item of backupResult) {
@@ -3174,6 +3177,19 @@
     }
 
     async function reverseGeocodeArea(lat, lng) {
+      // 優先使用高速無頻率限制的 BigDataCloud 反向地理編碼（支援台灣與日本行政區中文）
+      try {
+        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`;
+        const bdcRes = await fetch(bdcUrl);
+        if (bdcRes.ok) {
+          const bdc = await bdcRes.json();
+          const city = bdc.city || bdc.principalSubdivision || '';
+          const district = bdc.locality || '';
+          const area = city === district ? city : `${city}${district}`.trim();
+          if (area) return area;
+        }
+      } catch (e) {}
+
       try {
         const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-TW`;
         const res = await fetch(url);
