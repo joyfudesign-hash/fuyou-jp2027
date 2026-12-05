@@ -540,21 +540,21 @@
           <!-- 由 JS 動態渲染行程卡片 -->
         </div>
 
-        <!-- 當日備案與隨手筆記便利貼（每日獨立自動儲存） -->
+        <!-- 當日備註便利貼（僅存於個人本機，不同步） -->
         <div id="day-memo-card" class="bg-[#FFFDF7] rounded-2xl p-4 shadow-sticky border border-[#EADBC2] washi-tape washi-tape-yellow mt-6">
           <div class="flex items-center justify-between mb-2">
             <div class="flex items-center gap-2">
               <span class="w-7 h-7 rounded-full bg-mustardLight text-mustard flex items-center justify-center text-sm">
                 <i class="fa-solid fa-pen-to-square"></i>
               </span>
-              <h3 id="day-memo-title" class="font-serif font-bold text-base text-ink">當日備案與隨手備註</h3>
+              <h3 id="day-memo-title" class="font-serif font-bold text-base text-ink">備註</h3>
             </div>
             <span id="day-memo-status" class="text-xs font-medium text-sage bg-sageLight/80 px-2.5 py-0.5 rounded-full opacity-0 transition-opacity duration-300">
               已自動儲存 ✓
             </span>
           </div>
           <textarea id="day-memo-input" rows="4"
-            placeholder="在這裡輸入當天的雨雪備案、候補餐廳、搭車提醒或臨時採買清單（輸入後自動儲存）..."
+            placeholder="在這裡輸入當天的備註、雨雪備案、搭車提醒或臨時採買清單（僅存於個人手機，自動儲存）..."
             class="w-full bg-white/85 border border-[#E6D7BE] rounded-xl p-3 text-[15px] text-ink placeholder-[#A69688] leading-relaxed focus:outline-none focus:border-mustard resize-y"></textarea>
         </div>
       </section>
@@ -731,17 +731,17 @@
             <button type="button" onclick="setQuickJpy(3000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥3,000</button>
             <button type="button" onclick="setQuickJpy(5500)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥5,500(免稅)</button>
             <button type="button" onclick="setQuickJpy(10000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥10,000</button>
-          </div>
-        </div>
-
-        <!-- 3. 戰利品與美食記帳小本本 -->
+          <!-- 3. 戰利品與美食記帳小本本（僅存於個人本機，不同步） -->
         <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
           <div class="flex items-center justify-between mb-3">
             <div class="flex items-center gap-2">
               <span class="w-7 h-7 rounded-full bg-sageLight text-sage flex items-center justify-center text-sm">
                 <i class="fa-solid fa-receipt"></i>
               </span>
-              <h2 class="font-serif font-bold text-base text-ink">記帳小本本</h2>
+              <div>
+                <h2 class="font-serif font-bold text-base text-ink">記帳小本本</h2>
+                <span class="text-[10px] text-inkLight block">僅存於個人手機・不跨機同步</span>
+              </div>
             </div>
             <div class="text-right">
               <div class="text-xs text-inkLight">累計花費</div>
@@ -1586,6 +1586,11 @@
     ];
 
     // ==================== 狀態管理 ====================
+    const CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbwBo23mvVCo-TVgERXt93klUu94Qw8z27qb_fD8-Dy8qSCoRvjCdJJli87fPs6ZekBl/exec';
+    let cloudSyncTimer = null;
+    let isPullingCloud = false;
+    let lastCloudSnapshot = '';
+
     let currentDayIndex = 0;
     let dayMemos = JSON.parse(localStorage.getItem('jp2027_day_memos')) || {};
     let eventSubNotes = JSON.parse(localStorage.getItem('jp2027_event_subnotes')) || {};
@@ -1640,6 +1645,132 @@
       initCurrencyConverter();
       renderExpenses();
       initChoiceHelper();
+      initCloudSync();
+    }
+
+    // ==================== Google Apps Script 家族即時雲端同步 ====================
+    function buildCloudPayload() {
+      return {
+        dayMemos,
+        eventSubNotes,
+        checklistItems,
+        expenses,
+        updatedAt: Date.now()
+      };
+    }
+
+    function scheduleCloudPush(immediate = false) {
+      if (isPullingCloud || !CLOUD_SYNC_URL) return;
+      clearTimeout(cloudSyncTimer);
+      cloudSyncTimer = setTimeout(() => {
+        pushStateToCloud();
+      }, immediate ? 120 : 800);
+    }
+
+    async function pushStateToCloud() {
+      if (isPullingCloud || !CLOUD_SYNC_URL) return;
+      const payload = buildCloudPayload();
+      const snapshot = JSON.stringify({
+        dayMemos: payload.dayMemos,
+        eventSubNotes: payload.eventSubNotes,
+        checklistItems: payload.checklistItems,
+        expenses: payload.expenses
+      });
+      if (snapshot === lastCloudSnapshot) return;
+      lastCloudSnapshot = snapshot;
+
+      try {
+        await fetch(CLOUD_SYNC_URL, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+      } catch (e) {}
+    }
+
+    async function pullStateFromCloud() {
+      if (!CLOUD_SYNC_URL) return;
+      try {
+        const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}`, {
+          method: 'GET',
+          cache: 'no-store'
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!data || typeof data !== 'object') return;
+
+        const incomingSnapshot = JSON.stringify({
+          dayMemos: data.dayMemos || {},
+          eventSubNotes: data.eventSubNotes || {},
+          checklistItems: Array.isArray(data.checklistItems) ? data.checklistItems : checklistItems,
+          expenses: Array.isArray(data.expenses) ? data.expenses : expenses
+        });
+
+        if (incomingSnapshot === lastCloudSnapshot) return;
+
+        isPullingCloud = true;
+        let hasUpdated = false;
+
+        if (data.dayMemos && typeof data.dayMemos === 'object') {
+          dayMemos = data.dayMemos;
+          localStorage.setItem('jp2027_day_memos', JSON.stringify(dayMemos));
+          hasUpdated = true;
+        }
+        if (data.eventSubNotes && typeof data.eventSubNotes === 'object') {
+          eventSubNotes = data.eventSubNotes;
+          localStorage.setItem('jp2027_event_subnotes', JSON.stringify(eventSubNotes));
+          hasUpdated = true;
+        }
+        if (Array.isArray(data.checklistItems) && data.checklistItems.length > 0) {
+          checklistItems = data.checklistItems;
+          localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
+          hasUpdated = true;
+        }
+        if (Array.isArray(data.expenses)) {
+          expenses = data.expenses;
+          localStorage.setItem('jp2027_expenses', JSON.stringify(expenses));
+          hasUpdated = true;
+        }
+
+        lastCloudSnapshot = incomingSnapshot;
+
+        if (hasUpdated) {
+          const memoInput = document.getElementById('day-memo-input');
+          const isEditingMemo = memoInput && document.activeElement === memoInput;
+          if (!isEditingMemo) {
+            renderDayContent(currentDayIndex);
+          }
+          renderChecklist();
+          renderExpenses();
+        }
+      } catch (e) {
+      } finally {
+        isPullingCloud = false;
+      }
+    }
+
+    function initCloudSync() {
+      lastCloudSnapshot = JSON.stringify({
+        dayMemos,
+        eventSubNotes,
+        checklistItems,
+        expenses
+      });
+
+      pullStateFromCloud();
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') {
+          pullStateFromCloud();
+        }
+      });
+
+      setInterval(() => {
+        if (document.visibilityState === 'visible') {
+          pullStateFromCloud();
+        }
+      }, 15000);
     }
 
     // ==================== 日／夜間深藍色系風格切換 ====================
@@ -1725,6 +1856,7 @@
         const dayNum = itineraryData[currentDayIndex].day;
         dayMemos[`day_${dayNum}`] = input.value;
         localStorage.setItem('jp2027_day_memos', JSON.stringify(dayMemos));
+        scheduleCloudPush();
 
         if (status) {
           status.style.opacity = '1';
@@ -2574,11 +2706,11 @@
         `;
       }).join('');
 
-      // 同步載入該日專屬備案與隨手筆記
+      // 同步載入該日專屬備註
       const memoTitle = document.getElementById('day-memo-title');
       const memoInput = document.getElementById('day-memo-input');
       if (memoTitle) {
-        memoTitle.textContent = `Day ${data.day} (${data.date}) 備案與隨手備註`;
+        memoTitle.textContent = `Day ${data.day} (${data.date}) 備註`;
       }
       if (memoInput) {
         memoInput.value = dayMemos[`day_${data.day}`] || '';
@@ -3026,7 +3158,20 @@
       }
 
       localStorage.setItem('jp2027_event_subnotes', JSON.stringify(eventSubNotes));
+      scheduleCloudPush(true);
       closeEventNoteModal();
+      renderDayContent(currentDayIndex);
+    }
+
+    function deleteEventNote(dayNum, evIdx, noteIdx) {
+      const key = `day_${dayNum}_ev_${evIdx}`;
+      if (!eventSubNotes[key]) return;
+      eventSubNotes[key].splice(noteIdx, 1);
+      if (eventSubNotes[key].length === 0) {
+        delete eventSubNotes[key];
+      }
+      localStorage.setItem('jp2027_event_subnotes', JSON.stringify(eventSubNotes));
+      scheduleCloudPush(true);
       renderDayContent(currentDayIndex);
     }
 
@@ -3110,6 +3255,7 @@
 
     function saveAndRenderChecklist() {
       localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
+      scheduleCloudPush(true);
       renderChecklist();
     }
 
@@ -3162,6 +3308,7 @@
 
       expenses.unshift({ id: Date.now(), name, jpy });
       localStorage.setItem('jp2027_expenses', JSON.stringify(expenses));
+      scheduleCloudPush(true);
       nameInput.value = '';
       amountInput.value = '';
       renderExpenses();
@@ -3170,6 +3317,7 @@
     function deleteExpense(id) {
       expenses = expenses.filter(item => item.id !== id);
       localStorage.setItem('jp2027_expenses', JSON.stringify(expenses));
+      scheduleCloudPush(true);
       renderExpenses();
     }
 
