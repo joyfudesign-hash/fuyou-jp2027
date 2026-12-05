@@ -731,7 +731,10 @@
             <button type="button" onclick="setQuickJpy(3000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥3,000</button>
             <button type="button" onclick="setQuickJpy(5500)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥5,500(免稅)</button>
             <button type="button" onclick="setQuickJpy(10000)" class="px-2.5 py-1 bg-paperDark hover:bg-[#E7DDD0] rounded-lg text-xs font-medium text-ink transition">¥10,000</button>
-          <!-- 3. 戰利品與美食記帳小本本（僅存於個人本機，不同步） -->
+          </div>
+        </div>
+
+        <!-- 3. 戰利品與美食記帳小本本（僅存於個人本機，不同步） -->
         <div class="bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
           <div class="flex items-center justify-between mb-3">
             <div class="flex items-center gap-2">
@@ -1599,6 +1602,8 @@
     let eventPhotosMap = {}; // { "day_1_ev_0": [ { id, dataUrl, aiScore, aiReason, createdAt } ] }
     let eventAiWinners = JSON.parse(localStorage.getItem('jp2027_event_ai_winners')) || {}; // { "day_1_ev_0": photoId }
     let uploadingPhotoContext = null;
+    let photoUploadQueue = [];
+    let isUploadingPhotoQueue = false;
     let lightboxContext = null; // { dayNum, evIdx, photoIdx }
     let checklistItems = JSON.parse(localStorage.getItem('jp2027_checklist')) || defaultChecklist;
     let expenses = JSON.parse(localStorage.getItem('jp2027_expenses')) || [
@@ -1688,7 +1693,8 @@
     }
 
     async function pullStateFromCloud() {
-      if (!CLOUD_SYNC_URL) return;
+      // 若正在逐張排隊上傳照片，暫緩背景拉取，等整批上傳完成後再同步最新狀態，避免覆蓋本機上傳進度
+      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0) return;
       try {
         const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}`, {
           method: 'GET',
@@ -2590,7 +2596,7 @@
                   ${photo.isUploading ? `
                     <div class="absolute inset-0 flex flex-col items-center justify-center bg-black/35 rounded-[10px] text-white text-[10px] font-bold gap-1">
                       <i class="fa-solid fa-cloud-arrow-up fa-bounce text-sm"></i>
-                      <span>同步中...</span>
+                      <span>${photo.uploadStatusText || '同步中...'}</span>
                     </div>
                   ` : ''}
                   ${isWinner ? `
@@ -2958,6 +2964,40 @@
       }
     }
 
+    // 排隊依序上傳照片到 Google Apps Script，避免多張同時寫入雲端 JSON 產生覆蓋衝突
+    async function processPhotoUploadQueue() {
+      if (isUploadingPhotoQueue || !CLOUD_SYNC_URL) return;
+      isUploadingPhotoQueue = true;
+
+      try {
+        while (photoUploadQueue.length > 0) {
+          const task = photoUploadQueue.shift();
+          const { record, payload } = task;
+          record.uploadStatusText = '上傳中...';
+          renderDayContent(currentDayIndex);
+
+          try {
+            await fetch(CLOUD_SYNC_URL, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(payload)
+            });
+            // 留一小段緩衝讓 Apps Script 完成雲端 JSON 寫入與存檔後，再送下一張
+            await new Promise((r) => setTimeout(r, 900));
+          } catch (e) {}
+
+          record.isUploading = false;
+          delete record.uploadStatusText;
+          await savePhotoRecordToDB(record);
+          renderDayContent(currentDayIndex);
+        }
+      } finally {
+        isUploadingPhotoQueue = false;
+        setTimeout(() => pullStateFromCloud(), 1200);
+      }
+    }
+
     function initPhotoUploader() {
       const fileInput = document.getElementById('event-photo-file-input');
       if (!fileInput) return;
@@ -2976,7 +3016,7 @@
           if (!file.type.startsWith('image/')) continue;
           try {
             const processed = await processAndAnalyzeImageFile(file);
-            const photoId = `photo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+            const photoId = `photo_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
             const createdAt = Date.now() + i;
             const record = {
               id: photoId,
@@ -2985,7 +3025,8 @@
               aiScore: processed.aiScore,
               aiReason: processed.aiReason,
               createdAt,
-              isUploading: Boolean(CLOUD_SYNC_URL)
+              isUploading: Boolean(CLOUD_SYNC_URL),
+              uploadStatusText: CLOUD_SYNC_URL ? '排隊同步中' : ''
             };
             eventPhotosMap[eventKey].push(record);
             await savePhotoRecordToDB(record);
@@ -3001,14 +3042,12 @@
 
             renderDayContent(currentDayIndex);
 
-            // 同步上傳至 Google 雲端硬碟資料夾，讓全家人手機都看得到
+            // 加入依序上傳佇列，確保多選上傳時每一張都完整寫入 Google 雲端硬碟
             if (CLOUD_SYNC_URL) {
               const base64Data = processed.dataUrl.split(',')[1] || '';
-              fetch(CLOUD_SYNC_URL, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify({
+              photoUploadQueue.push({
+                record,
+                payload: {
                   action: 'uploadPhoto',
                   photoId,
                   eventKey,
@@ -3019,16 +3058,9 @@
                   aiReason: processed.aiReason,
                   createdAt,
                   winnerId: nextWinnerId
-                })
-              }).then(() => {
-                record.isUploading = false;
-                savePhotoRecordToDB(record);
-                renderDayContent(currentDayIndex);
-                setTimeout(() => pullStateFromCloud(), 1500);
-              }).catch(() => {
-                record.isUploading = false;
-                renderDayContent(currentDayIndex);
+                }
               });
+              processPhotoUploadQueue();
             }
           } catch (err) {}
         }
@@ -3832,129 +3864,83 @@
     function translateOsmTag(tags) {
       if (!tags) return '周邊推薦地點';
       if (tags.cuisine) {
-        const map = {
-          ramen: '拉麵料理', japanese: '日式料理', sushi: '壽司', yakiniku: '燒肉',
-          chinese: '中華料理', italian: '義式料理', burger: '漢堡輕食', curry: '咖哩料理',
-          noodle: '麵食館', coffee_shop: '咖啡甜點', bubble_tea: '手搖茶飲', steak_house: '牛排館',
-          taiwanese: '台灣料理', hotpot: '鍋物料理', barbecue: '燒烤料理', seafood: '海鮮料理'
+        const cuisineMap = {
+          ramen: '日式拉麵', sushi: '壽司', japanese: '日式料理', burger: '漢堡輕食',
+          coffee_shop: '咖啡廳', cafe: '咖啡廳', noodle: '麵食料理', chinese: '中華料理',
+          italian: '義式料理', yakiniku: '日式燒肉', izakaya: '居酒屋', curry: '咖哩專門'
         };
-        const first = tags.cuisine.split(';')[0].trim().toLowerCase();
-        if (map[first]) return map[first];
+        const first = String(tags.cuisine).split(';')[0].trim().toLowerCase();
+        if (cuisineMap[first]) return cuisineMap[first];
       }
-      const typeMap = {
-        restaurant: '人氣餐廳',
-        fast_food: '美味簡餐',
-        cafe: '質感咖啡廳',
-        bubble_tea: '手搖飲料店',
-        ice_cream: '冰品甜點店',
-        bar: '特色餐酒館',
-        supermarket: '在地生鮮超市',
-        convenience: '便利商店',
-        chemist: '藥妝保養店',
-        cosmetics: '美妝雜貨店',
-        variety_store: '生活雜貨選品',
-        mall: '大型購物中心',
-        department_store: '綜合百貨商場',
-        clothes: '服飾選物店',
-        shoes: '鞋履專賣店',
-        gift: '伴手禮專賣店',
-        park: '散步公園綠地',
-        garden: '景觀庭園步道',
-        museum: '美術館／展覽館',
-        gallery: '藝文展示空間',
-        attraction: '人氣觀光景點',
-        theme_park: '主題遊樂園',
-        aquarium: '水族館體驗',
-        zoo: '動物園',
-        viewpoint: '自然觀景台',
-        peak: '自然山岳景觀',
-        waterfall: '自然瀑布景觀',
-        spring: '天然湧泉景觀',
-        hot_spring: '天然溫泉景地',
-        beach: '湖畔／海濱自然景觀',
-        nature_reserve: '自然生態保護區',
-        playground: '親子遊樂場',
-        amusement_arcade: '遊樂場設施',
-        water_park: '水上遊樂園',
-        cinema: '電影院娛樂',
-        place_of_worship: '寺廟／神社巡禮',
-        arts_centre: '藝文活動中心',
-        planetarium: '天文館展覽',
-        temple: '歷史寺廟巡禮',
-        shrine: '在地神社參拜',
-        castle: '歷史城堡古蹟',
-        memorial: '歷史紀念館'
-      };
-      const key = tags.natural || tags.amenity || tags.shop || tags.leisure || tags.tourism || tags.historic;
-      return typeMap[key] || '在地特色地點';
+      if (tags.amenity === 'cafe' || tags.shop === 'coffee') return '精品咖啡・茶飲';
+      if (tags.amenity === 'bubble_tea' || tags.shop === 'tea') return '手搖茶飲・甜品';
+      if (tags.amenity === 'restaurant') return '人氣餐廳美食';
+      if (tags.amenity === 'fast_food') return '在地小吃・速食';
+      if (tags.shop === 'supermarket') return '生鮮超市採買';
+      if (tags.shop === 'convenience') return '便利商店補給';
+      if (tags.shop === 'chemist' || tags.shop === 'cosmetics') return '藥妝保養採買';
+      if (tags.shop === 'mall' || tags.shop === 'department_store') return '購物商場百貨';
+      if (tags.tourism === 'viewpoint' || tags.natural) return '自然景觀・觀景勝地';
+      if (tags.tourism === 'museum' || tags.tourism === 'gallery') return '博物館・美術館';
+      if (tags.leisure === 'park' || tags.leisure === 'garden') return '休憩公園綠地';
+      if (tags.historic || tags.amenity === 'place_of_worship') return '歷史文化・神社寺廟';
+      return '周邊精選推薦';
     }
 
     async function reverseGeocodeArea(lat, lng) {
-      // 優先使用高速無頻率限制的 BigDataCloud 反向地理編碼（支援台灣與日本行政區中文）
-      try {
-        const bdcUrl = `https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lng}&localityLanguage=zh`;
-        const bdcRes = await fetch(bdcUrl);
-        if (bdcRes.ok) {
-          const bdc = await bdcRes.json();
-          const city = bdc.city || bdc.principalSubdivision || '';
-          const district = bdc.locality || '';
-          const area = city === district ? city : `${city}${district}`.trim();
-          if (area) return area;
-        }
-      } catch (e) {}
-
       try {
         const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=zh-TW`;
         const res = await fetch(url);
-        if (!res.ok) throw new Error('reverse failed');
+        if (!res.ok) return '';
         const data = await res.json();
         const addr = data.address || {};
-        const city = addr.city || addr.town || addr.county || addr.province || '';
-        const district = addr.suburb || addr.district || addr.city_district || addr.neighbourhood || addr.village || '';
-        const area = `${city}${district}`.trim();
-        return area || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+        const city = addr.city || addr.town || addr.county || addr.state || '';
+        const district = addr.suburb || addr.district || addr.neighbourhood || addr.village || '';
+        const label = `${city}${district}`.trim();
+        return label || `緯度 ${lat.toFixed(3)}, 經度 ${lng.toFixed(3)}`;
       } catch (e) {
         return `緯度 ${lat.toFixed(3)}, 經度 ${lng.toFixed(3)}`;
       }
     }
 
     function initChoiceHelper() {
-      const meta = choiceCategoryMeta[choiceState.currentCategory] || choiceCategoryMeta.eat;
-      renderChoicePlaces(meta.fallbackPlaces, true);
+      renderChoicePlacesList();
     }
 
     function ensureChoiceLocationReady() {
-      choiceState.hasAttemptedAutoLocate = true;
-      locateAndFetchChoices(true);
+      if (choiceState.coords) {
+        if (!choiceState.cacheByCategory[choiceState.currentCategory]) {
+          loadChoiceCategoryPlaces(choiceState.currentCategory);
+        }
+        return;
+      }
+      if (!choiceState.hasAttemptedAutoLocate) {
+        choiceState.hasAttemptedAutoLocate = true;
+        locateAndFetchChoices(false);
+      }
     }
 
     function locateAndFetchChoices(forceRefresh = false) {
       if (choiceState.isLocating) return;
-
       const locTextEl = document.getElementById('choice-location-text');
-      const locIconEl = document.getElementById('choice-relocate-icon');
-      const titleEl = document.getElementById('choice-header-title');
-      const listEl = document.getElementById('choice-places-list');
+      const iconEl = document.getElementById('choice-relocate-icon');
 
       if (!navigator.geolocation) {
-        if (locTextEl) locTextEl.textContent = '此瀏覽器不支援 GPS 定位，顯示預設清單';
+        if (locTextEl) locTextEl.textContent = '瀏覽器不支援定位・顯示精選推薦';
+        choiceState.currentItems = choiceCategoryMeta[choiceState.currentCategory].fallbackPlaces;
+        renderChoicePlacesList();
         return;
       }
 
       choiceState.isLocating = true;
-      if (locIconEl) locIconEl.classList.add('fa-spin');
-      if (locTextEl) locTextEl.textContent = '正在取得手機 GPS 定位...';
-      if (listEl) {
-        listEl.innerHTML = `
-          <div class="py-8 text-center text-xs text-inkLight space-y-2">
-            <i class="fa-solid fa-compass fa-spin text-xl text-terracotta"></i>
-            <div>正在定位您的所在地並搜尋周邊店家...</div>
-          </div>
-        `;
-      }
+      if (locTextEl) locTextEl.textContent = '正在抓取目前 GPS 位置...';
+      if (iconEl) iconEl.classList.add('fa-spin');
 
       navigator.geolocation.getCurrentPosition(
         async (pos) => {
+          choiceState.isLocating = false;
+          if (iconEl) iconEl.classList.remove('fa-spin');
+
           const lat = pos.coords.latitude;
           const lng = pos.coords.longitude;
           choiceState.coords = { lat, lng };
@@ -3962,203 +3948,174 @@
             choiceState.cacheByCategory = {};
           }
 
-          const areaName = await reverseGeocodeArea(lat, lng);
-          choiceState.areaLabel = areaName;
-          if (titleEl) titleEl.textContent = `${areaName}・選擇障礙救星`;
-          if (locTextEl) locTextEl.textContent = `已定位：${areaName}`;
-
-          choiceState.isLocating = false;
-          if (locIconEl) locIconEl.classList.remove('fa-spin');
-
-          await loadCategoryPlaces(choiceState.currentCategory);
-        },
-        (err) => {
-          choiceState.isLocating = false;
-          if (locIconEl) locIconEl.classList.remove('fa-spin');
-
-          let reason = '無法取得定位（請確認手機已開啟定位權限）';
-          if (err && err.code === 1) {
-            reason = '尚未允許定位權限・目前顯示預設推薦';
-          } else if (err && err.code === 3) {
-            reason = 'GPS 定位逾時・點右側「定位」重試';
+          const area = await reverseGeocodeArea(lat, lng);
+          choiceState.areaLabel = area;
+          if (locTextEl) {
+            locTextEl.textContent = area ? `目前位置：${area}` : '已取得 GPS 定位';
           }
-          if (locTextEl) locTextEl.textContent = reason;
-          const meta = choiceCategoryMeta[choiceState.currentCategory] || choiceCategoryMeta.eat;
-          renderChoicePlaces(meta.fallbackPlaces, true);
+          await loadChoiceCategoryPlaces(choiceState.currentCategory);
         },
-        {
-          enableHighAccuracy: true,
-          timeout: 10000,
-          maximumAge: 0
-        }
+        () => {
+          choiceState.isLocating = false;
+          if (iconEl) iconEl.classList.remove('fa-spin');
+          if (locTextEl) locTextEl.textContent = '未開啟定位權限・顯示精選推薦';
+          choiceState.currentItems = choiceCategoryMeta[choiceState.currentCategory].fallbackPlaces;
+          renderChoicePlacesList();
+        },
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 180000 }
       );
     }
 
-    async function selectChoiceCategory(categoryKey) {
-      if (choiceState.isRolling) return;
-      choiceState.currentCategory = categoryKey;
-      choiceState.selectedIndex = -1;
-
-      const banner = document.getElementById('choice-winner-banner');
-      if (banner) banner.classList.add('hidden');
-
-      document.querySelectorAll('.choice-cat-btn').forEach((btn) => {
-        const active = btn.dataset.cat === categoryKey;
-        if (active) {
-          btn.className = 'choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white font-bold text-xs shadow-xs transition active:scale-95 cursor-pointer';
-        } else {
-          btn.className = 'choice-cat-btn flex flex-col items-center justify-center py-2 rounded-xl bg-paperDark text-inkLight font-semibold text-xs border border-[#DFD5C7] transition active:scale-95 cursor-pointer';
-        }
-      });
-
-      await loadCategoryPlaces(categoryKey);
-    }
-
-    async function loadCategoryPlaces(categoryKey) {
+    async function loadChoiceCategoryPlaces(catKey) {
+      const meta = choiceCategoryMeta[catKey] || choiceCategoryMeta.eat;
       const listEl = document.getElementById('choice-places-list');
-      const meta = choiceCategoryMeta[categoryKey] || choiceCategoryMeta.eat;
+      choiceState.selectedIndex = -1;
+      hideChoiceWinnerBanner();
 
-      if (!choiceState.coords) {
-        renderChoicePlaces(meta.fallbackPlaces, true);
+      if (choiceState.cacheByCategory[catKey]) {
+        choiceState.currentItems = choiceState.cacheByCategory[catKey];
+        renderChoicePlacesList();
         return;
       }
 
-      if (choiceState.cacheByCategory[categoryKey]) {
-        renderChoicePlaces(choiceState.cacheByCategory[categoryKey], false);
+      if (!choiceState.coords) {
+        choiceState.currentItems = meta.fallbackPlaces;
+        renderChoicePlacesList();
         return;
       }
 
       if (listEl) {
         listEl.innerHTML = `
           <div class="py-8 text-center text-xs text-inkLight space-y-2">
-            <i class="fa-solid fa-magnifying-glass-location fa-bounce text-xl text-terracotta"></i>
-            <div>正在搜尋「${choiceState.areaLabel}」周邊${meta.label}店家...</div>
+            <i class="fa-solid fa-compass fa-spin text-xl text-terracotta"></i>
+            <div>正在搜尋周邊「${meta.label}」好去處...</div>
           </div>
         `;
       }
 
-      const nearby = await fetchNearbyOverpassPlaces(
+      const fetched = await fetchNearbyOverpassPlaces(
         choiceState.coords.lat,
         choiceState.coords.lng,
-        categoryKey
+        catKey
       );
-
-      if (nearby.length > 0) {
-        choiceState.cacheByCategory[categoryKey] = nearby;
-        renderChoicePlaces(nearby, false);
-      } else {
-        const gmapSearchUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${choiceState.areaLabel} ${meta.label}`)}`;
-        if (listEl) {
-          listEl.innerHTML = `
-            <div class="bg-paper rounded-xl p-4 border border-[#EAE0D3] text-center space-y-2.5">
-              <div class="text-xs text-inkLight">附近地圖伺服器暫時忙碌，可點下方重試或直接開啟 Google Maps：</div>
-              <div class="flex flex-wrap items-center justify-center gap-2">
-                <button type="button" onclick="loadCategoryPlaces('${categoryKey}')"
-                  class="inline-flex items-center gap-1.5 bg-paperDark hover:bg-[#E7DDD0] text-ink border border-[#DFD5C7] text-xs font-bold px-3.5 py-2 rounded-xl transition active:scale-95 cursor-pointer">
-                  <i class="fa-solid fa-rotate-right text-terracotta"></i>
-                  <span>重新搜尋</span>
-                </button>
-                <a href="${gmapSearchUrl}" target="_blank" rel="noopener noreferrer"
-                  class="inline-flex items-center gap-1.5 bg-terracotta text-white text-xs font-bold px-3.5 py-2 rounded-xl shadow-xs">
-                  <i class="fa-solid fa-map-location-dot"></i>
-                  <span>Google Maps 搜「${meta.label}」</span>
-                </a>
-              </div>
-            </div>
-          `;
-        }
-        choiceState.currentItems = [];
-      }
+      const finalItems = fetched.length > 0 ? fetched : meta.fallbackPlaces;
+      choiceState.cacheByCategory[catKey] = finalItems;
+      choiceState.currentItems = finalItems;
+      renderChoicePlacesList();
     }
 
-    function renderChoicePlaces(items, isFallback = false) {
+    function selectChoiceCategory(catKey) {
+      if (!choiceCategoryMeta[catKey]) return;
+      choiceState.currentCategory = catKey;
+
+      document.querySelectorAll('.choice-cat-btn').forEach((btn) => {
+        const isSelected = btn.dataset.cat === catKey;
+        if (isSelected) {
+          btn.classList.add('bg-terracotta', 'text-white', 'font-bold', 'shadow-xs');
+          btn.classList.remove('bg-paperDark', 'text-inkLight', 'font-semibold', 'border', 'border-[#DFD5C7]');
+        } else {
+          btn.classList.remove('bg-terracotta', 'text-white', 'font-bold', 'shadow-xs');
+          btn.classList.add('bg-paperDark', 'text-inkLight', 'font-semibold', 'border', 'border-[#DFD5C7]');
+        }
+      });
+
+      loadChoiceCategoryPlaces(catKey);
+    }
+
+    function renderChoicePlacesList() {
       const listEl = document.getElementById('choice-places-list');
       if (!listEl) return;
 
+      const items = choiceState.currentItems.length > 0
+        ? choiceState.currentItems
+        : (choiceCategoryMeta[choiceState.currentCategory]?.fallbackPlaces || []);
       choiceState.currentItems = items;
+
       listEl.innerHTML = items.map((item, idx) => {
         const isWinner = idx === choiceState.selectedIndex;
-        const mapUrl = item.lat && item.lng
-          ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.name)}&query_place_id=&center=${item.lat},${item.lng}`
-          : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.mapQuery || item.name)}`;
-
+        const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.mapQuery || item.name)}`;
         return `
-          <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" id="choice-item-card-${idx}"
-            class="choice-item-card block rounded-xl p-3 border transition-all duration-150 ${
+          <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
+            class="block rounded-xl p-3 border transition active:scale-[0.99] ${
               isWinner
-                ? 'bg-terracottaLight/70 border-terracotta ring-2 ring-terracotta/40 scale-[1.01]'
-                : 'bg-paper border-[#EAE0D3] hover:border-terracotta/40'
+                ? 'bg-terracottaLight/70 border-terracotta shadow-sm ring-2 ring-terracotta/25'
+                : 'bg-paper hover:bg-paperDark/70 border-[#EAE0D3]'
             }">
             <div class="flex items-center justify-between gap-2.5">
               <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-8 h-8 rounded-xl font-bold text-sm flex items-center justify-center flex-shrink-0 ${
+                <span class="w-7 h-7 rounded-xl font-bold text-xs flex items-center justify-center flex-shrink-0 ${
                   isWinner ? 'bg-terracotta text-white' : 'bg-terracottaLight text-terracotta'
-                }">${idx + 1}</span>
+                }">
+                  ${isWinner ? '<i class="fa-solid fa-crown"></i>' : idx + 1}
+                </span>
                 <div class="min-w-0">
                   <div class="font-bold text-sm text-ink truncate">${escapeHtml(item.name)}</div>
-                  <div class="text-xs text-inkLight truncate">${escapeHtml(item.sub)}</div>
+                  <div class="text-xs text-inkLight truncate">${escapeHtml(item.sub || '')}</div>
                 </div>
               </div>
-              <span class="text-[11px] font-bold ${isFallback ? 'text-inkLight bg-paperDark' : 'text-sage bg-sageLight'} px-2 py-0.5 rounded-full flex-shrink-0 whitespace-nowrap">
-                ${escapeHtml(item.distText)}
-              </span>
+              <div class="flex items-center gap-1.5 flex-shrink-0">
+                <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full whitespace-nowrap">
+                  ${escapeHtml(item.distText || '附近')}
+                </span>
+                <i class="fa-solid fa-chevron-right text-[10px] text-inkLight"></i>
+              </div>
             </div>
           </a>
         `;
       }).join('');
     }
 
+    function hideChoiceWinnerBanner() {
+      const banner = document.getElementById('choice-winner-banner');
+      if (banner) banner.classList.add('hidden');
+    }
+
     function rollChoiceDice() {
+      if (choiceState.isRolling) return;
       const items = choiceState.currentItems;
-      if (!items || items.length === 0 || choiceState.isRolling) return;
+      if (!items || items.length === 0) return;
 
       choiceState.isRolling = true;
       const diceSvg = document.getElementById('choice-dice-svg');
       const rollBtn = document.getElementById('choice-roll-btn');
-      const banner = document.getElementById('choice-winner-banner');
-
       if (diceSvg) diceSvg.classList.add('dice-rolling');
-      if (rollBtn) rollBtn.textContent = '抽籤中...';
-      if (banner) banner.classList.add('hidden');
+      if (rollBtn) rollBtn.textContent = '擲骰中...';
 
-      const totalSteps = 14 + Math.floor(Math.random() * items.length);
-      const finalIndex = Math.floor(Math.random() * items.length);
-      let step = 0;
+      let ticks = 0;
+      const maxTicks = 10;
+      const interval = setInterval(() => {
+        ticks += 1;
+        choiceState.selectedIndex = Math.floor(Math.random() * items.length);
+        renderChoicePlacesList();
 
-      const tick = () => {
-        const highlightIdx = step === totalSteps ? finalIndex : (step % items.length);
-        choiceState.selectedIndex = highlightIdx;
-        renderChoicePlaces(items, !choiceState.coords);
-
-        if (step < totalSteps) {
-          step++;
-          const delay = 55 + step * 14;
-          setTimeout(tick, delay);
-        } else {
+        if (ticks >= maxTicks) {
+          clearInterval(interval);
+          const finalIdx = Math.floor(Math.random() * items.length);
+          choiceState.selectedIndex = finalIdx;
           choiceState.isRolling = false;
           if (diceSvg) diceSvg.classList.remove('dice-rolling');
-          if (rollBtn) rollBtn.textContent = '幫我決定';
+          if (rollBtn) rollBtn.textContent = '再抽一次';
+          renderChoicePlacesList();
 
-          const winner = items[finalIndex];
-          if (winner && banner) {
-            const nameEl = document.getElementById('choice-winner-name');
-            const subEl = document.getElementById('choice-winner-sub');
-            const mapEl = document.getElementById('choice-winner-map');
-            if (nameEl) nameEl.textContent = `第 ${finalIndex + 1} 號：${winner.name}`;
-            if (subEl) subEl.textContent = `${winner.sub}（${winner.distText}）`;
+          const winner = items[finalIdx];
+          const banner = document.getElementById('choice-winner-banner');
+          const nameEl = document.getElementById('choice-winner-name');
+          const subEl = document.getElementById('choice-winner-sub');
+          const mapEl = document.getElementById('choice-winner-map');
+          if (banner && winner) {
+            if (nameEl) nameEl.textContent = winner.name;
+            if (subEl) subEl.textContent = `${winner.distText || ''} • ${winner.sub || ''}`;
             if (mapEl) {
               mapEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(winner.mapQuery || winner.name)}`;
             }
             banner.classList.remove('hidden');
           }
         }
-      };
-
-      tick();
+      }, 75);
     }
 
-    // 啟動應用程式
-    document.addEventListener('DOMContentLoaded', initApp);
+    // 啟動整個日本旅遊手帳應用程式
+    window.addEventListener('DOMContentLoaded', initApp);
   </script>
 </body>
 </html>
