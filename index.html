@@ -1701,11 +1701,6 @@
         }
       });
 
-      const dateWrapper = document.getElementById('date-selector-wrapper');
-      if (dateWrapper) {
-        dateWrapper.classList.toggle('hidden', tabName !== 'itinerary');
-      }
-
       if (tabName === 'choice') {
         ensureChoiceLocationReady();
       }
@@ -2292,8 +2287,13 @@
       }).join('');
     }
 
-    // 切換選定日期並自動將標籤置中
+    // 切換選定日期並自動將標籤置中（若目前在其他分頁，也同步切回每日行程）
     function selectDay(index) {
+      const itinerarySec = document.getElementById('tab-itinerary');
+      if (itinerarySec && itinerarySec.classList.contains('hidden')) {
+        switchTab('itinerary');
+      }
+
       if (index !== currentDayIndex) {
         const swingMode = Math.abs(index - currentDayIndex) > 1 ? 'jump' : (index > currentDayIndex ? 'next' : 'prev');
         triggerBulbSwing(swingMode);
@@ -3324,10 +3324,8 @@
     }
 
     function ensureChoiceLocationReady() {
-      if (!choiceState.coords && !choiceState.hasAttemptedAutoLocate) {
-        choiceState.hasAttemptedAutoLocate = true;
-        locateAndFetchChoices(false);
-      }
+      choiceState.hasAttemptedAutoLocate = true;
+      locateAndFetchChoices(true);
     }
 
     function locateAndFetchChoices(forceRefresh = false) {
@@ -3391,7 +3389,7 @@
         {
           enableHighAccuracy: true,
           timeout: 10000,
-          maximumAge: 60000
+          maximumAge: 0
         }
       );
     }
