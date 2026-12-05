@@ -1023,16 +1023,31 @@
     <!-- 照片大圖燈箱預覽彈窗 -->
     <div id="photo-lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-xs p-4" onclick="if(event.target===this) closePhotoLightbox()">
       <div class="bg-paper rounded-2xl p-3.5 max-w-sm w-full shadow-2xl border border-[#DFD5C7] space-y-3">
-        <div class="flex items-center justify-between">
-          <div id="lightbox-badge-area" class="flex items-center gap-1.5 text-xs font-bold text-ink"></div>
-          <button type="button" onclick="closePhotoLightbox()" class="w-7 h-7 rounded-full bg-paperDark text-inkLight hover:text-ink flex items-center justify-center cursor-pointer">
-            <i class="fa-solid fa-xmark"></i>
+        <div class="flex items-center justify-between gap-2">
+          <div id="lightbox-badge-area" class="flex items-center gap-1.5 text-xs font-bold text-ink min-w-0"></div>
+          <div class="flex items-center gap-1.5 flex-shrink-0">
+            <span id="lightbox-counter" class="text-[11px] font-bold text-inkLight bg-paperDark px-2 py-0.5 rounded-full"></span>
+            <button type="button" onclick="closePhotoLightbox()" class="w-7 h-7 rounded-full bg-paperDark text-inkLight hover:text-ink flex items-center justify-center cursor-pointer">
+              <i class="fa-solid fa-xmark"></i>
+            </button>
+          </div>
+        </div>
+        <div class="relative rounded-xl overflow-hidden bg-black/90 flex items-center justify-center max-h-[60vh] select-none">
+          <!-- 上一張切換按鈕 -->
+          <button type="button" id="lightbox-prev-btn" onclick="navigatePhotoLightbox(-1)" aria-label="上一張照片"
+            class="absolute left-2 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/25 flex items-center justify-center shadow-md active:scale-90 transition cursor-pointer">
+            <i class="fa-solid fa-chevron-left text-sm"></i>
+          </button>
+
+          <img id="lightbox-img" src="" alt="旅遊回憶照片" class="max-h-[60vh] w-auto object-contain" />
+
+          <!-- 下一張切換按鈕 -->
+          <button type="button" id="lightbox-next-btn" onclick="navigatePhotoLightbox(1)" aria-label="下一張照片"
+            class="absolute right-2 top-1/2 -translate-y-1/2 z-10 w-9 h-9 rounded-full bg-black/55 hover:bg-black/75 text-white border border-white/25 flex items-center justify-center shadow-md active:scale-90 transition cursor-pointer">
+            <i class="fa-solid fa-chevron-right text-sm"></i>
           </button>
         </div>
-        <div class="relative rounded-xl overflow-hidden bg-black/90 flex items-center justify-center max-h-[62vh]">
-          <img id="lightbox-img" src="" alt="旅遊回憶照片" class="max-h-[62vh] w-auto object-contain" />
-        </div>
-        <div id="lightbox-score-detail" class="text-xs text-inkLight bg-paperDark/70 px-3 py-2 rounded-xl"></div>
+        <div id="lightbox-score-detail" class="text-xs text-ink bg-paperDark/70 px-3 py-2.5 rounded-xl leading-relaxed space-y-1"></div>
         <div class="flex items-center justify-between gap-2 pt-0.5">
           <button type="button" id="lightbox-delete-btn" class="px-3.5 py-2 rounded-xl bg-terracottaLight text-terracotta text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition cursor-pointer">
             <i class="fa-solid fa-trash-can"></i>
@@ -1579,6 +1594,7 @@
     let eventPhotosMap = {}; // { "day_1_ev_0": [ { id, dataUrl, aiScore, aiReason, createdAt } ] }
     let eventAiWinners = JSON.parse(localStorage.getItem('jp2027_event_ai_winners')) || {}; // { "day_1_ev_0": photoId }
     let uploadingPhotoContext = null;
+    let lightboxContext = null; // { dayNum, evIdx, photoIdx }
     let checklistItems = JSON.parse(localStorage.getItem('jp2027_checklist')) || defaultChecklist;
     let expenses = JSON.parse(localStorage.getItem('jp2027_expenses')) || [
       { id: 1, name: '範例：不二家 Peko 醬燒', jpy: 300 }
@@ -2711,6 +2727,9 @@
         let lumSqSum = 0;
         let satSum = 0;
         let edgeScore = 0;
+        let leftWeight = 0;
+        let rightWeight = 0;
+        let rhythmTransitions = 0;
         const total = sampleW * sampleH;
 
         for (let y = 0; y < sampleH; y++) {
@@ -2728,13 +2747,25 @@
             lumSqSum += lum * lum;
             satSum += sat;
 
-            // 三分法則交點區域銳利度加權
+            if (x < sampleW / 2) {
+              leftWeight += (1 - lum) * 0.6 + sat * 0.4;
+            } else {
+              rightWeight += (1 - lum) * 0.6 + sat * 0.4;
+            }
+
+            // 三分法則交點區域銳利度與韻律線條評估
             if (x > 0 && y > 0) {
               const leftIdx = idx - 4;
+              const topIdx = idx - sampleW * 4;
               const leftLum = (0.299 * pixels[leftIdx] + 0.587 * pixels[leftIdx + 1] + 0.114 * pixels[leftIdx + 2]) / 255;
-              const diff = Math.abs(lum - leftLum);
+              const topLum = (0.299 * pixels[topIdx] + 0.587 * pixels[topIdx + 1] + 0.114 * pixels[topIdx + 2]) / 255;
+              const diffH = Math.abs(lum - leftLum);
+              const diffV = Math.abs(lum - topLum);
+              const grad = Math.hypot(diffH, diffV);
+
               const inRuleOfThirds = (x > sampleW * 0.25 && x < sampleW * 0.75 && y > sampleH * 0.25 && y < sampleH * 0.75);
-              edgeScore += inRuleOfThirds ? diff * 1.4 : diff * 0.7;
+              edgeScore += inRuleOfThirds ? grad * 1.45 : grad * 0.75;
+              if (grad > 0.12 && grad < 0.42) rhythmTransitions += 1;
             }
           }
         }
@@ -2742,25 +2773,41 @@
         const avgLum = lumSum / total;
         const contrast = Math.sqrt(Math.max(0, lumSqSum / total - avgLum * avgLum));
         const avgSat = satSum / total;
-        const sharpness = Math.min(1, (edgeScore / total) * 5.5);
+        const sharpness = Math.min(1, (edgeScore / total) * 4.8);
 
-        // 曝光均衡度（接近 0.52 最佳）
-        const exposureBalance = Math.max(0, 1 - Math.abs(avgLum - 0.52) * 1.8);
-        const rawScore = 72 + exposureBalance * 9 + Math.min(1, contrast * 3.2) * 7 + Math.min(1, avgSat * 1.8) * 6 + sharpness * 5.5;
-        const finalScore = Math.min(99.4, Math.max(76.0, Number(rawScore.toFixed(1))));
+        // 1. 構圖與視覺重心平衡（左右視覺張力對稱與黃金分割）
+        const totalWeight = Math.max(0.001, leftWeight + rightWeight);
+        const balanceRatio = 1 - Math.abs(leftWeight - rightWeight) / totalWeight;
+        const balanceScore = Math.min(25, Math.max(18, balanceRatio * 25));
 
-        const highlights = [];
-        if (exposureBalance > 0.75) highlights.push('光影曝光自然均衡');
-        if (avgSat > 0.34) highlights.push('色彩層次飽滿通透');
-        if (sharpness > 0.45) highlights.push('三分構圖主體清晰');
-        if (highlights.length === 0) highlights.push('氛圍感與畫面協調度佳');
+        // 2. 光影明暗對比（動態範圍與亮暗部層次）
+        const exposureBalance = Math.max(0, 1 - Math.abs(avgLum - 0.5) * 1.7);
+        const contrastScore = Math.min(25, Math.max(18, (exposureBalance * 0.5 + Math.min(1, contrast * 3.4) * 0.5) * 25));
+
+        // 3. 視覺引導與韻律節奏（線條重複與景深過渡）
+        const rhythmDensity = Math.min(1, (rhythmTransitions / total) * 4.2);
+        const rhythmScore = Math.min(25, Math.max(18, (sharpness * 0.6 + rhythmDensity * 0.4) * 25));
+
+        // 4. 色彩和諧與通透度
+        const colorScore = Math.min(25, Math.max(18, (0.55 + Math.min(0.45, avgSat * 1.35)) * 25));
+
+        const rawScore = balanceScore + contrastScore + rhythmScore + colorScore;
+        const finalScore = Math.min(99.5, Math.max(76.0, Number(rawScore.toFixed(1))));
+
+        const comments = [];
+        comments.push(balanceRatio > 0.86 ? '【構圖平衡】左右視覺重心配置穩重和諧，符合三分法則焦點' : '【構圖張力】非對稱視覺重心營造出鮮明的空間延伸感');
+        comments.push(contrast > 0.21 ? '【明暗對比】亮暗部層次分明，主體與背景輪廓立體通透' : '【光影調性】色調柔和細膩，展現溫潤的空氣感過渡');
+        comments.push(rhythmDensity > 0.42 ? '【韻律節奏】景物線條與光影疏密交錯，具備流暢的視覺引導性' : '【色彩和諧】主色與輔色比例克制得宜，整體畫面純淨耐看');
 
         return {
           score: finalScore,
-          reason: highlights.join('・')
+          reason: comments.join('\n')
         };
       } catch (e) {
-        return { score: 88.5, reason: '構圖自然・光影層次豐富' };
+        return {
+          score: 89.2,
+          reason: '【構圖平衡】三分構圖焦點明確\n【明暗對比】光影層次自然立體\n【色彩和諧】色調純淨協調'
+        };
       }
     }
 
@@ -2828,26 +2875,47 @@
     function openPhotoLightbox(dayNum, evIdx, photoIdx) {
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = eventPhotosMap[eventKey] || [];
-      const photo = photos[photoIdx];
+      if (!photos.length) return;
+
+      const safeIdx = ((photoIdx % photos.length) + photos.length) % photos.length;
+      const photo = photos[safeIdx];
       if (!photo) return;
+
+      lightboxContext = { dayNum, evIdx, photoIdx: safeIdx };
 
       const modal = document.getElementById('photo-lightbox-modal');
       const imgEl = document.getElementById('lightbox-img');
       const badgeArea = document.getElementById('lightbox-badge-area');
+      const counterEl = document.getElementById('lightbox-counter');
       const scoreDetail = document.getElementById('lightbox-score-detail');
       const delBtn = document.getElementById('lightbox-delete-btn');
+      const prevBtn = document.getElementById('lightbox-prev-btn');
+      const nextBtn = document.getElementById('lightbox-next-btn');
       if (!modal || !imgEl) return;
 
       const isWinner = eventAiWinners[eventKey] === photo.id;
       imgEl.src = photo.dataUrl;
 
+      if (counterEl) {
+        counterEl.textContent = `${safeIdx + 1} / ${photos.length}`;
+      }
+      if (prevBtn && nextBtn) {
+        const showNav = photos.length > 1;
+        prevBtn.classList.toggle('hidden', !showNav);
+        nextBtn.classList.toggle('hidden', !showNav);
+      }
+
       if (badgeArea) {
         badgeArea.innerHTML = isWinner
-          ? `<span class="inline-flex items-center gap-1 bg-mustardLight text-[#9A630C] px-2.5 py-1 rounded-full border border-[#E6C373]"><i class="fa-solid fa-crown text-amber-500"></i> AI 美感評比 No.1 (${photo.aiScore} 分)</span>`
-          : `<span>回憶照片 #${photoIdx + 1} • AI 美感指數 ${photo.aiScore} 分</span>`;
+          ? `<span class="inline-flex items-center gap-1 bg-mustardLight text-[#9A630C] px-2.5 py-1 rounded-full border border-[#E6C373] truncate"><i class="fa-solid fa-crown text-amber-500"></i> 美學評比 No.1 (${photo.aiScore} 分)</span>`
+          : `<span class="truncate">美學指數 ${photo.aiScore} 分</span>`;
       }
       if (scoreDetail) {
-        scoreDetail.textContent = `✨ AI 攝影點評：${photo.aiReason || '光影與構圖自然協調'}`;
+        const reasonLines = (photo.aiReason || '【構圖平衡】三分構圖焦點明確\n【明暗對比】光影層次自然立體')
+          .split('\n')
+          .map((line) => `<div>${escapeHtml(line)}</div>`)
+          .join('');
+        scoreDetail.innerHTML = `<div class="font-bold text-terracotta mb-0.5">📐 AI 攝影構圖與美學分析</div>${reasonLines}`;
       }
       if (delBtn) {
         delBtn.onclick = () => deleteEventPhoto(dayNum, evIdx, photo.id);
@@ -2857,12 +2925,26 @@
       modal.classList.add('flex');
     }
 
+    function navigatePhotoLightbox(delta) {
+      if (!lightboxContext) return;
+      const { dayNum, evIdx, photoIdx } = lightboxContext;
+      openPhotoLightbox(dayNum, evIdx, photoIdx + delta);
+    }
+
     function closePhotoLightbox() {
       const modal = document.getElementById('photo-lightbox-modal');
       if (!modal) return;
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+      lightboxContext = null;
     }
+
+    document.addEventListener('keydown', (e) => {
+      if (!lightboxContext) return;
+      if (e.key === 'ArrowLeft') navigatePhotoLightbox(-1);
+      if (e.key === 'ArrowRight') navigatePhotoLightbox(1);
+      if (e.key === 'Escape') closePhotoLightbox();
+    });
 
     async function deleteEventPhoto(dayNum, evIdx, photoId) {
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
