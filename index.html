@@ -214,13 +214,13 @@
       0% { transform: rotate(0deg); }
       18% { transform: rotate(18deg); }
       40% { transform: rotate(-13deg); }
-      62% { transform: rotate(8deg); }
-      82% { transform: rotate(-3.5deg); }
-      100% { transform: rotate(0deg); }
-    }
-    /* iPhone 頂部安全區滿版延伸（覆蓋瀏海／動態島狀態列背景） */
+    <!-- iPhone 頂部安全區滿版延伸（覆蓋瀏海／動態島狀態列背景） -->
     .pt-safe-header {
       padding-top: env(safe-area-inset-top);
+    }
+    /* iPhone 底部安全區與圓角留白（讓底部導航列往上抬升，避開螢幕底部與兩側圓角） */
+    .pb-safe-nav {
+      padding-bottom: max(18px, calc(env(safe-area-inset-bottom) + 10px));
     }
     /* 頂部互動天氣球展開全螢幕過渡與拉環樣式 */
     #notebook-header {
@@ -1025,7 +1025,7 @@
     </div>
 
     <!-- 底部固定導航列（手帳 5 分頁索引） -->
-    <nav id="bottom-nav-bar" class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-1.5 pt-2 pb-safe z-40">
+    <nav id="bottom-nav-bar" class="fixed bottom-0 w-full max-w-[480px] bg-[#FAF6F0]/95 backdrop-blur-md border-t border-[#E5DCD0] px-3.5 pt-2.5 pb-safe-nav z-40">
       <div class="grid grid-cols-5 gap-1">
         <button onclick="switchTab('itinerary')" id="nav-itinerary" class="nav-btn active flex flex-col items-center justify-center py-2 rounded-xl bg-terracotta text-white transition">
           <i class="fa-solid fa-book-open text-base mb-0.5"></i>
