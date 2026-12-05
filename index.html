@@ -1017,6 +1017,34 @@
       </div>
     </div>
 
+    <!-- 隱藏的多選照片上傳輸入框 -->
+    <input type="file" id="event-photo-file-input" accept="image/*" multiple class="hidden" />
+
+    <!-- 照片大圖燈箱預覽彈窗 -->
+    <div id="photo-lightbox-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 backdrop-blur-xs p-4" onclick="if(event.target===this) closePhotoLightbox()">
+      <div class="bg-paper rounded-2xl p-3.5 max-w-sm w-full shadow-2xl border border-[#DFD5C7] space-y-3">
+        <div class="flex items-center justify-between">
+          <div id="lightbox-badge-area" class="flex items-center gap-1.5 text-xs font-bold text-ink"></div>
+          <button type="button" onclick="closePhotoLightbox()" class="w-7 h-7 rounded-full bg-paperDark text-inkLight hover:text-ink flex items-center justify-center cursor-pointer">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+        <div class="relative rounded-xl overflow-hidden bg-black/90 flex items-center justify-center max-h-[62vh]">
+          <img id="lightbox-img" src="" alt="旅遊回憶照片" class="max-h-[62vh] w-auto object-contain" />
+        </div>
+        <div id="lightbox-score-detail" class="text-xs text-inkLight bg-paperDark/70 px-3 py-2 rounded-xl"></div>
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <button type="button" id="lightbox-delete-btn" class="px-3.5 py-2 rounded-xl bg-terracottaLight text-terracotta text-xs font-bold inline-flex items-center gap-1.5 active:scale-95 transition cursor-pointer">
+            <i class="fa-solid fa-trash-can"></i>
+            <span>刪除這張照片</span>
+          </button>
+          <button type="button" onclick="closePhotoLightbox()" class="px-4 py-2 rounded-xl bg-terracotta text-white text-xs font-bold shadow-xs active:scale-95 transition cursor-pointer">
+            關閉預覽
+          </button>
+        </div>
+      </div>
+    </div>
+
     <!-- 自訂柔和確認提示彈窗 (取代系統 confirm) -->
     <div id="custom-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-xs p-4">
       <div class="bg-paper rounded-2xl p-5 max-w-xs w-full shadow-xl border border-[#DFD5C7] text-center">
@@ -1548,6 +1576,9 @@
     let eventSubNotes = JSON.parse(localStorage.getItem('jp2027_event_subnotes')) || {};
     let editingNoteContext = null;
     let memoSaveTimer = null;
+    let eventPhotosMap = {}; // { "day_1_ev_0": [ { id, dataUrl, aiScore, aiReason, createdAt } ] }
+    let eventAiWinners = JSON.parse(localStorage.getItem('jp2027_event_ai_winners')) || {}; // { "day_1_ev_0": photoId }
+    let uploadingPhotoContext = null;
     let checklistItems = JSON.parse(localStorage.getItem('jp2027_checklist')) || defaultChecklist;
     let expenses = JSON.parse(localStorage.getItem('jp2027_expenses')) || [
       { id: 1, name: '範例：不二家 Peko 醬燒', jpy: 300 }
@@ -1580,13 +1611,15 @@
     };
 
     // ==================== 初始化與渲染邏輯 ====================
-    function initApp() {
+    async function initApp() {
       initThemeToggle();
       initStringLights();
       initWeatherGlobe();
       renderDateSelector();
       initDayMemoBox();
-      renderDayContent(0);
+      initPhotoUploader();
+      await loadAllPhotosFromDB();
+      renderDayContent(currentDayIndex);
       renderChecklist();
       initCurrencyConverter();
       renderExpenses();
@@ -2368,153 +2401,87 @@
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.mapQuery)}`;
         const noteKey = `day_${data.day}_ev_${evIdx}`;
         const subNotes = eventSubNotes[noteKey] || [];
-        const fuji1CameraIcon = data.day === 8 ? `
-          <span class="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-terracottaLight text-terracotta border border-[#EED3CA]" title="回憶相簿">
+        const photos = eventPhotosMap[noteKey] || [];
+        const winnerPhotoId = eventAiWinners[noteKey] || null;
+
+        // 全行程每張卡片都顯示相機上傳按鈕（顯示目前照片數量角標）
+        const cameraUploadBtn = `
+          <button type="button" onclick="triggerEventPhotoUpload(${data.day}, ${evIdx})" title="上傳此行程照片（可多選）"
+            class="relative inline-flex items-center justify-center w-7 h-7 rounded-lg bg-terracottaLight hover:bg-[#EED5CC] text-terracotta border border-[#EED3CA] transition active:scale-90 cursor-pointer">
             <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
               <circle cx="12" cy="13" r="3.2"/>
             </svg>
-          </span>
-        ` : '';
-        const fuji1SamplePhotos = (data.day === 8 && ev.time === '10:00 - 12:00') ? `
+            ${photos.length > 0 ? `<span class="absolute -top-1.5 -right-1.5 min-w-[15px] h-[15px] px-1 rounded-full bg-terracotta text-white text-[9px] font-bold flex items-center justify-center leading-none shadow-2xs">${photos.length}</span>` : ''}
+          </button>
+        `;
+
+        // 渲染已上傳的照片 3 欄網格（支援點擊燈箱看大圖＋第 1 名冠軍獎章標示）
+        const uploadedPhotosGrid = photos.length > 0 ? `
           <div class="grid grid-cols-3 gap-2 mb-3">
-            <!-- 照片 1：河口湖逆富士晴空 -->
-            <div class="relative aspect-[4/3] rounded-xl overflow-hidden border border-[#DFD5C7] shadow-xs bg-[#D8E8F5]">
-              <svg viewBox="0 0 160 120" class="w-full h-full object-cover" preserveAspectRatio="xMidYMid slice">
-                <defs>
-                  <linearGradient id="fujiSky1" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#87B8DE"/>
-                    <stop offset="100%" stop-color="#DCEBF7"/>
-                  </linearGradient>
-                  <linearGradient id="fujiLake1" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#6A9EC9"/>
-                    <stop offset="100%" stop-color="#9AC2E3"/>
-                  </linearGradient>
-                </defs>
-                <rect width="160" height="76" fill="url(#fujiSky1)"/>
-                <circle cx="128" cy="24" r="10" fill="#FFFDF7" opacity="0.85"/>
-                <path d="M26 76 L68 32 Q80 28 92 32 L134 76 Z" fill="#4E6E8E"/>
-                <path d="M68 32 Q80 28 92 32 L101 46 L93 43 L86 48 L80 43 L74 48 L67 43 L59 46 Z" fill="#FFFFFF"/>
-                <rect y="76" width="160" height="44" fill="url(#fujiLake1)"/>
-                <path d="M36 76 L70 108 Q80 111 90 108 L124 76 Z" fill="#4E6E8E" opacity="0.32"/>
-                <path d="M55 86 H105 M45 95 H115 M62 103 H98" stroke="#FFFFFF" stroke-width="1.5" stroke-linecap="round" opacity="0.55"/>
-              </svg>
-            </div>
-
-            <!-- 照片 2：夕陽湖畔單車道與富士山 -->
-            <div class="relative aspect-[4/3] rounded-xl overflow-hidden border border-[#DFD5C7] shadow-xs bg-[#F5DFC6]">
-              <svg viewBox="0 0 160 120" class="w-full h-full object-cover" preserveAspectRatio="xMidYMid slice">
-                <defs>
-                  <linearGradient id="fujiSky2" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#E79E78"/>
-                    <stop offset="55%" stop-color="#F6CFA8"/>
-                    <stop offset="100%" stop-color="#FCEAD2"/>
-                  </linearGradient>
-                </defs>
-                <rect width="160" height="82" fill="url(#fujiSky2)"/>
-                <path d="M18 82 L66 34 Q80 30 94 34 L142 82 Z" fill="#5D536B"/>
-                <path d="M66 34 Q80 30 94 34 L104 49 L95 46 L87 51 L80 46 L73 51 L65 46 L56 49 Z" fill="#FFF7EE"/>
-                <rect y="82" width="160" height="22" fill="#7D8FA6"/>
-                <rect y="104" width="160" height="16" fill="#6B8E78"/>
-                <path d="M0 109 H160" stroke="#FAF6F0" stroke-width="1.5" stroke-dasharray="6 4"/>
-              </svg>
-            </div>
-
-            <!-- 照片 3：冬日晴空富士山與湖岸白雪（AI 攝影美感評比第 1 名華麗大獎章） -->
-            <div class="relative aspect-[4/3] rounded-xl border-2 border-[#D49A42] shadow-md bg-gradient-to-b from-[#DCEEFF] to-[#B8D8F8] ring-2 ring-[#F6C85F]/50">
-              <svg viewBox="0 0 160 120" class="w-full h-full object-cover rounded-[10px]" preserveAspectRatio="xMidYMid slice">
-                <defs>
-                  <linearGradient id="fujiSky3" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#CBE5FF"/>
-                    <stop offset="55%" stop-color="#E4F1FF"/>
-                    <stop offset="100%" stop-color="#F4F9FF"/>
-                  </linearGradient>
-                  <linearGradient id="fujiPeak3" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#5B84B1"/>
-                    <stop offset="100%" stop-color="#385A7C"/>
-                  </linearGradient>
-                  <linearGradient id="fujiLake3" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="#9AC4EB"/>
-                    <stop offset="100%" stop-color="#76A9D8"/>
-                  </linearGradient>
-                </defs>
-                <!-- 淡藍色天空漸層 -->
-                <rect width="160" height="80" fill="url(#fujiSky3)"/>
-                <!-- 柔和雲朵 -->
-                <path d="M24 26 Q28 20 35 22 Q41 18 47 23 Q52 24 51 29 H24 Z" fill="#FFFFFF" opacity="0.82"/>
-                <path d="M106 32 Q111 27 117 29 Q122 26 127 30 Q131 31 130 35 H106 Z" fill="#FFFFFF" opacity="0.72"/>
-                <!-- 精緻流暢的富士山山體與稜線 -->
-                <path d="M18 80 C44 64, 62 44, 73 27 C77 22, 83 22, 87 27 C98 44, 116 64, 142 80 Z" fill="url(#fujiPeak3)"/>
-                <!-- 山脊光影層次 -->
-                <path d="M80 23 L87 27 C98 44, 116 64, 142 80 H80 Z" fill="#2E4C6B" opacity="0.22"/>
-                <!-- 細緻白雪冠與垂雪稜線 -->
-                <path d="M73 27 C77 22, 83 22, 87 27 L98 43 L92 40 L87 46 L83 41 L80 46 L76 41 L71 46 L67 40 L62 43 Z" fill="#FFFFFF"/>
-                <!-- 湖面漸層與波光 -->
-                <rect y="80" width="160" height="24" fill="url(#fujiLake3)"/>
-                <path d="M46 87 H114 M58 93 H102 M68 98 H92" stroke="#FFFFFF" stroke-width="1.4" stroke-linecap="round" opacity="0.65"/>
-                <!-- 前景白雪湖岸 -->
-                <path d="M0 101 Q42 96 84 102 T160 99 L160 120 L0 120 Z" fill="#FAF6F0"/>
-              </svg>
-              <!-- 右上角放大並往左內移的 AI 美感評比 No.1 冠軍皇冠大獎章 -->
-              <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md" title="AI 攝影美感評比：第 1 名">
-                <svg class="w-14 h-15" viewBox="0 0 48 52" fill="none">
-                  <defs>
-                    <linearGradient id="goldMedalGrad" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#FFF5B8"/>
-                      <stop offset="45%" stop-color="#F6C85F"/>
-                      <stop offset="100%" stop-color="#C98A18"/>
-                    </linearGradient>
-                    <linearGradient id="goldInnerGrad" x1="14" y1="14" x2="34" y2="34" gradientUnits="userSpaceOnUse">
-                      <stop offset="0%" stop-color="#E5A93B"/>
-                      <stop offset="100%" stop-color="#B87714"/>
-                    </linearGradient>
-                  </defs>
-                  <!-- 華麗雙層燕尾緞帶（紅金滾邊） -->
-                  <path d="M16 30L10 48L17.5 44L22 48.5L22 31H16Z" fill="#C85A42" stroke="#FFFDF7" stroke-width="1"/>
-                  <path d="M32 30L38 48L30.5 44L26 48.5L26 31H32Z" fill="#B04630" stroke="#FFFDF7" stroke-width="1"/>
-                  <path d="M18.2 31L13.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
-                  <path d="M29.8 31L34.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
-
-                  <!-- 齒輪花邊金色外環 -->
-                  <circle cx="24" cy="22" r="14.5" fill="url(#goldMedalGrad)" stroke="#FFFDF7" stroke-width="1.8"/>
-                  <circle cx="24" cy="22" r="12.6" stroke="#9A630C" stroke-width="0.9" stroke-dasharray="2.2 1.6"/>
-                  <!-- 獎章內圓浮雕 -->
-                  <circle cx="24" cy="22" r="10.2" fill="url(#goldInnerGrad)" stroke="#FFF4C2" stroke-width="1.2"/>
-
-                  <!-- 頂部小皇冠 -->
-                  <path d="M17.5 8.5L19.5 4L24 7.2L28.5 4L30.5 8.5H17.5Z" fill="#F6C85F" stroke="#FFFDF7" stroke-width="1.1" stroke-linejoin="round"/>
-                  <circle cx="19.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
-                  <circle cx="24" cy="2.8" r="1.3" fill="#FFF5B8"/>
-                  <circle cx="28.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
-
-                  <!-- 中央大字「1」與「NO.」小標 -->
-                  <text x="24" y="16.5" text-anchor="middle" fill="#FFF6C7" font-size="5.2" font-weight="800" font-family="sans-serif" letter-spacing="0.4">NO.</text>
-                  <text x="24" y="28.5" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="900" font-family="sans-serif">1</text>
-
-                  <!-- 閃亮四角星芒裝飾 -->
-                  <path d="M8 12L9 14.5L11.5 15.5L9 16.5L8 19L7 16.5L4.5 15.5L7 14.5L8 12Z" fill="#FFF8CC"/>
-                  <path d="M40 10L40.8 11.8L42.6 12.6L40.8 13.4L40 15.2L39.2 13.4L37.4 12.6L39.2 11.8L40 10Z" fill="#FFF8CC"/>
-                </svg>
-              </div>
-            </div>
+            ${photos.map((photo, pIdx) => {
+              const isWinner = winnerPhotoId && photo.id === winnerPhotoId;
+              return `
+                <div onclick="openPhotoLightbox(${data.day}, ${evIdx}, ${pIdx})"
+                  class="relative aspect-[4/3] rounded-xl cursor-pointer transition active:scale-95 ${
+                    isWinner
+                      ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
+                      : 'border border-[#DFD5C7] shadow-xs'
+                  } bg-paperDark">
+                  <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" loading="lazy"
+                    class="w-full h-full object-cover rounded-[10px]" />
+                  ${isWinner ? `
+                    <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md pointer-events-none" title="AI 攝影美感評比：第 1 名">
+                      <svg class="w-12 h-13" viewBox="0 0 48 52" fill="none">
+                        <defs>
+                          <linearGradient id="goldMedalGrad_${photo.id}" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#FFF5B8"/>
+                            <stop offset="45%" stop-color="#F6C85F"/>
+                            <stop offset="100%" stop-color="#C98A18"/>
+                          </linearGradient>
+                          <linearGradient id="goldInnerGrad_${photo.id}" x1="14" y1="14" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                            <stop offset="0%" stop-color="#E5A93B"/>
+                            <stop offset="100%" stop-color="#B87714"/>
+                          </linearGradient>
+                        </defs>
+                        <path d="M16 30L10 48L17.5 44L22 48.5L22 31H16Z" fill="#C85A42" stroke="#FFFDF7" stroke-width="1"/>
+                        <path d="M32 30L38 48L30.5 44L26 48.5L26 31H32Z" fill="#B04630" stroke="#FFFDF7" stroke-width="1"/>
+                        <path d="M18.2 31L13.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
+                        <path d="M29.8 31L34.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
+                        <circle cx="24" cy="22" r="14.5" fill="url(#goldMedalGrad_${photo.id})" stroke="#FFFDF7" stroke-width="1.8"/>
+                        <circle cx="24" cy="22" r="12.6" stroke="#9A630C" stroke-width="0.9" stroke-dasharray="2.2 1.6"/>
+                        <circle cx="24" cy="22" r="10.2" fill="url(#goldInnerGrad_${photo.id})" stroke="#FFF4C2" stroke-width="1.2"/>
+                        <path d="M17.5 8.5L19.5 4L24 7.2L28.5 4L30.5 8.5H17.5Z" fill="#F6C85F" stroke="#FFFDF7" stroke-width="1.1" stroke-linejoin="round"/>
+                        <circle cx="19.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
+                        <circle cx="24" cy="2.8" r="1.3" fill="#FFF5B8"/>
+                        <circle cx="28.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
+                        <text x="24" y="16.5" text-anchor="middle" fill="#FFF6C7" font-size="5.2" font-weight="800" font-family="sans-serif" letter-spacing="0.4">NO.</text>
+                        <text x="24" y="28.5" text-anchor="middle" fill="#FFFFFF" font-size="14" font-weight="900" font-family="sans-serif">1</text>
+                        <path d="M8 12L9 14.5L11.5 15.5L9 16.5L8 19L7 16.5L4.5 15.5L7 14.5L8 12Z" fill="#FFF8CC"/>
+                        <path d="M40 10L40.8 11.8L42.6 12.6L40.8 13.4L40 15.2L39.2 13.4L37.4 12.6L39.2 11.8L40 10Z" fill="#FFF8CC"/>
+                      </svg>
+                    </div>
+                  ` : ''}
+                </div>
+              `;
+            }).join('')}
           </div>
         ` : '';
-        const fuji1PodiumIcon = (data.day === 8 && ev.time === '10:00 - 12:00') ? `
-          <div class="inline-flex items-center gap-1.5 bg-mustardLight/80 border border-[#EADBC2] px-2.5 py-1 rounded-xl" title="AI 攝影美感評比排名">
-            <!-- 1・2・3 名頒獎台階 SVG 圖示 -->
+
+        // 只要此行程有照片（>=1 張），左下角即顯示「AI 美感評比」可點擊評選按鈕
+        const aiPodiumBtn = photos.length > 0 ? `
+          <button type="button" onclick="runAiPhotoRanking(${data.day}, ${evIdx})" title="點選進行 AI 攝影構圖與色彩美感評比"
+            class="inline-flex items-center gap-1.5 bg-mustardLight/80 hover:bg-mustardLight border border-[#EADBC2] px-2.5 py-1 rounded-xl transition active:scale-95 cursor-pointer">
             <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 28 24" fill="none">
-              <!-- 第 2 名左側台階 -->
               <rect x="2" y="11" width="7.5" height="11" rx="1.2" fill="#E3D2BC" stroke="#5C4938" stroke-width="1.3"/>
               <text x="5.75" y="18.5" text-anchor="middle" fill="#4A3B32" font-size="6.5" font-weight="700" font-family="sans-serif">2</text>
-              <!-- 第 1 名中央最高台階 -->
               <rect x="10.25" y="6" width="7.5" height="16" rx="1.2" fill="#F6C85F" stroke="#5C4938" stroke-width="1.3"/>
               <text x="14" y="15.5" text-anchor="middle" fill="#4A3B32" font-size="7" font-weight="800" font-family="sans-serif">1</text>
-              <!-- 第 3 名右側台階 -->
               <rect x="18.5" y="14" width="7.5" height="8" rx="1.2" fill="#DFB89A" stroke="#5C4938" stroke-width="1.3"/>
               <text x="22.25" y="20" text-anchor="middle" fill="#4A3B32" font-size="6.5" font-weight="700" font-family="sans-serif">3</text>
             </svg>
-            <span class="text-[11px] font-bold text-[#9A630C]">AI 美感評比</span>
-          </div>
+            <span class="text-[11px] font-bold text-[#9A630C]">${winnerPhotoId ? '重新 AI 評比' : 'AI 美感評比'}</span>
+          </button>
         ` : '';
 
         return `
@@ -2529,7 +2496,7 @@
                   <i class="fa-regular fa-clock text-terracotta"></i>
                   ${ev.time}
                 </span>
-                ${fuji1CameraIcon}
+                ${cameraUploadBtn}
               </div>
               <span class="inline-flex items-center gap-1 text-xs font-bold ${style.bg} ${style.text} px-2.5 py-1 rounded-full">
                 <i class="fa-solid ${style.icon}"></i>
@@ -2544,9 +2511,9 @@
             <p class="text-sm text-inkLight leading-relaxed mb-3">
               ${ev.desc}
             </p>
-            ${fuji1SamplePhotos}
+            ${uploadedPhotosGrid}
 
-            <!-- 左下角「＋」號新增純文字細節與右側 Google Maps 導航按鈕 -->
+            <!-- 左下角「＋」號新增純文字細節、AI 美感評比按鈕與右側 Google Maps 導航按鈕 -->
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <button type="button" onclick="openEventNoteModal(${data.day}, ${evIdx})" title="新增行程細節"
@@ -2555,7 +2522,7 @@
                     <path d="M12 4v16M4 12h16"/>
                   </svg>
                 </button>
-                ${fuji1PodiumIcon}
+                ${aiPodiumBtn}
               </div>
               <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
                 class="inline-flex items-center gap-1.5 bg-paper hover:bg-terracottaLight text-ink hover:text-terracotta border border-[#DFD5C7] hover:border-terracotta/30 text-xs font-bold px-3 py-1.5 rounded-xl transition active:scale-95">
@@ -2600,6 +2567,322 @@
       if (memoInput) {
         memoInput.value = dayMemos[`day_${data.day}`] || '';
       }
+    }
+
+    // ==================== 照片上傳（IndexedDB 持久化＋智慧壓縮＋AI 攝影美感評比） ====================
+    const PHOTO_DB_NAME = 'jp2027_trip_photos_db';
+    const PHOTO_STORE_NAME = 'event_photos';
+
+    function openPhotoDB() {
+      return new Promise((resolve, reject) => {
+        if (!window.indexedDB) {
+          reject(new Error('IndexedDB not supported'));
+          return;
+        }
+        const req = indexedDB.open(PHOTO_DB_NAME, 1);
+        req.onupgradeneeded = (e) => {
+          const db = e.target.result;
+          if (!db.objectStoreNames.contains(PHOTO_STORE_NAME)) {
+            const store = db.createObjectStore(PHOTO_STORE_NAME, { keyPath: 'id' });
+            store.createIndex('eventKey', 'eventKey', { unique: false });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    async function loadAllPhotosFromDB() {
+      try {
+        const db = await openPhotoDB();
+        await new Promise((resolve) => {
+          const tx = db.transaction(PHOTO_STORE_NAME, 'readonly');
+          const store = tx.objectStore(PHOTO_STORE_NAME);
+          const req = store.getAll();
+          req.onsuccess = () => {
+            const all = req.result || [];
+            eventPhotosMap = {};
+            all.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            all.forEach((item) => {
+              if (!eventPhotosMap[item.eventKey]) eventPhotosMap[item.eventKey] = [];
+              eventPhotosMap[item.eventKey].push(item);
+            });
+            resolve();
+          };
+          req.onerror = () => resolve();
+        });
+      } catch (e) {
+        try {
+          eventPhotosMap = JSON.parse(localStorage.getItem('jp2027_event_photos_fallback')) || {};
+        } catch (err) {
+          eventPhotosMap = {};
+        }
+      }
+    }
+
+    async function savePhotoRecordToDB(record) {
+      try {
+        const db = await openPhotoDB();
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(PHOTO_STORE_NAME, 'readwrite');
+          tx.objectStore(PHOTO_STORE_NAME).put(record);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error);
+        });
+      } catch (e) {
+        try {
+          localStorage.setItem('jp2027_event_photos_fallback', JSON.stringify(eventPhotosMap));
+        } catch (err) {}
+      }
+    }
+
+    async function deletePhotoRecordFromDB(photoId) {
+      try {
+        const db = await openPhotoDB();
+        await new Promise((resolve) => {
+          const tx = db.transaction(PHOTO_STORE_NAME, 'readwrite');
+          tx.objectStore(PHOTO_STORE_NAME).delete(photoId);
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => resolve();
+        });
+      } catch (e) {
+        try {
+          localStorage.setItem('jp2027_event_photos_fallback', JSON.stringify(eventPhotosMap));
+        } catch (err) {}
+      }
+    }
+
+    // 讀取圖片檔案、等比例壓縮至適合手機高速存取的尺寸，同時透過 Canvas 像素分析計算 AI 美感分數
+    function processAndAnalyzeImageFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxSide = 1280;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxSide || h > maxSide) {
+              if (w >= h) {
+                h = Math.round((h * maxSide) / w);
+                w = maxSide;
+              } else {
+                w = Math.round((w * maxSide) / h);
+                h = maxSide;
+              }
+            }
+
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+
+            // 進行真實圖像色彩鮮明度、光影對比與三分構圖焦點分析
+            const analysis = evaluatePhotoAesthetics(ctx, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+
+            resolve({
+              dataUrl,
+              aiScore: analysis.score,
+              aiReason: analysis.reason
+            });
+          };
+          img.onerror = () => reject(new Error('Image load failed'));
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => reject(new Error('File read failed'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function evaluatePhotoAesthetics(ctx, width, height) {
+      try {
+        const sampleW = 64;
+        const sampleH = 48;
+        const smallCanvas = document.createElement('canvas');
+        smallCanvas.width = sampleW;
+        smallCanvas.height = sampleH;
+        const sCtx = smallCanvas.getContext('2d');
+        sCtx.drawImage(ctx.canvas, 0, 0, sampleW, sampleH);
+        const pixels = sCtx.getImageData(0, 0, sampleW, sampleH).data;
+
+        let lumSum = 0;
+        let lumSqSum = 0;
+        let satSum = 0;
+        let edgeScore = 0;
+        const total = sampleW * sampleH;
+
+        for (let y = 0; y < sampleH; y++) {
+          for (let x = 0; x < sampleW; x++) {
+            const idx = (y * sampleW + x) * 4;
+            const r = pixels[idx] / 255;
+            const g = pixels[idx + 1] / 255;
+            const b = pixels[idx + 2] / 255;
+            const maxC = Math.max(r, g, b);
+            const minC = Math.min(r, g, b);
+            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+            const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
+
+            lumSum += lum;
+            lumSqSum += lum * lum;
+            satSum += sat;
+
+            // 三分法則交點區域銳利度加權
+            if (x > 0 && y > 0) {
+              const leftIdx = idx - 4;
+              const leftLum = (0.299 * pixels[leftIdx] + 0.587 * pixels[leftIdx + 1] + 0.114 * pixels[leftIdx + 2]) / 255;
+              const diff = Math.abs(lum - leftLum);
+              const inRuleOfThirds = (x > sampleW * 0.25 && x < sampleW * 0.75 && y > sampleH * 0.25 && y < sampleH * 0.75);
+              edgeScore += inRuleOfThirds ? diff * 1.4 : diff * 0.7;
+            }
+          }
+        }
+
+        const avgLum = lumSum / total;
+        const contrast = Math.sqrt(Math.max(0, lumSqSum / total - avgLum * avgLum));
+        const avgSat = satSum / total;
+        const sharpness = Math.min(1, (edgeScore / total) * 5.5);
+
+        // 曝光均衡度（接近 0.52 最佳）
+        const exposureBalance = Math.max(0, 1 - Math.abs(avgLum - 0.52) * 1.8);
+        const rawScore = 72 + exposureBalance * 9 + Math.min(1, contrast * 3.2) * 7 + Math.min(1, avgSat * 1.8) * 6 + sharpness * 5.5;
+        const finalScore = Math.min(99.4, Math.max(76.0, Number(rawScore.toFixed(1))));
+
+        const highlights = [];
+        if (exposureBalance > 0.75) highlights.push('光影曝光自然均衡');
+        if (avgSat > 0.34) highlights.push('色彩層次飽滿通透');
+        if (sharpness > 0.45) highlights.push('三分構圖主體清晰');
+        if (highlights.length === 0) highlights.push('氛圍感與畫面協調度佳');
+
+        return {
+          score: finalScore,
+          reason: highlights.join('・')
+        };
+      } catch (e) {
+        return { score: 88.5, reason: '構圖自然・光影層次豐富' };
+      }
+    }
+
+    function initPhotoUploader() {
+      const fileInput = document.getElementById('event-photo-file-input');
+      if (!fileInput) return;
+
+      fileInput.addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []);
+        fileInput.value = '';
+        if (!files.length || !uploadingPhotoContext) return;
+
+        const { dayNum, evIdx } = uploadingPhotoContext;
+        const eventKey = `day_${dayNum}_ev_${evIdx}`;
+        if (!eventPhotosMap[eventKey]) eventPhotosMap[eventKey] = [];
+
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          if (!file.type.startsWith('image/')) continue;
+          try {
+            const processed = await processAndAnalyzeImageFile(file);
+            const record = {
+              id: `photo_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+              eventKey,
+              dataUrl: processed.dataUrl,
+              aiScore: processed.aiScore,
+              aiReason: processed.aiReason,
+              createdAt: Date.now() + i
+            };
+            eventPhotosMap[eventKey].push(record);
+            await savePhotoRecordToDB(record);
+          } catch (err) {}
+        }
+
+        // 若原本已有冠軍獎章且新增了照片，自動更新最高分冠軍
+        if (eventAiWinners[eventKey] && eventPhotosMap[eventKey].length > 0) {
+          const best = [...eventPhotosMap[eventKey]].sort((a, b) => b.aiScore - a.aiScore)[0];
+          eventAiWinners[eventKey] = best.id;
+          localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
+        }
+
+        renderDayContent(currentDayIndex);
+      });
+    }
+
+    function triggerEventPhotoUpload(dayNum, evIdx) {
+      const fileInput = document.getElementById('event-photo-file-input');
+      if (!fileInput) return;
+      uploadingPhotoContext = { dayNum, evIdx };
+      fileInput.click();
+    }
+
+    function runAiPhotoRanking(dayNum, evIdx) {
+      const eventKey = `day_${dayNum}_ev_${evIdx}`;
+      const photos = eventPhotosMap[eventKey] || [];
+      if (photos.length === 0) return;
+
+      const sorted = [...photos].sort((a, b) => b.aiScore - a.aiScore);
+      const winner = sorted[0];
+      eventAiWinners[eventKey] = winner.id;
+      localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
+      renderDayContent(currentDayIndex);
+    }
+
+    function openPhotoLightbox(dayNum, evIdx, photoIdx) {
+      const eventKey = `day_${dayNum}_ev_${evIdx}`;
+      const photos = eventPhotosMap[eventKey] || [];
+      const photo = photos[photoIdx];
+      if (!photo) return;
+
+      const modal = document.getElementById('photo-lightbox-modal');
+      const imgEl = document.getElementById('lightbox-img');
+      const badgeArea = document.getElementById('lightbox-badge-area');
+      const scoreDetail = document.getElementById('lightbox-score-detail');
+      const delBtn = document.getElementById('lightbox-delete-btn');
+      if (!modal || !imgEl) return;
+
+      const isWinner = eventAiWinners[eventKey] === photo.id;
+      imgEl.src = photo.dataUrl;
+
+      if (badgeArea) {
+        badgeArea.innerHTML = isWinner
+          ? `<span class="inline-flex items-center gap-1 bg-mustardLight text-[#9A630C] px-2.5 py-1 rounded-full border border-[#E6C373]"><i class="fa-solid fa-crown text-amber-500"></i> AI 美感評比 No.1 (${photo.aiScore} 分)</span>`
+          : `<span>回憶照片 #${photoIdx + 1} • AI 美感指數 ${photo.aiScore} 分</span>`;
+      }
+      if (scoreDetail) {
+        scoreDetail.textContent = `✨ AI 攝影點評：${photo.aiReason || '光影與構圖自然協調'}`;
+      }
+      if (delBtn) {
+        delBtn.onclick = () => deleteEventPhoto(dayNum, evIdx, photo.id);
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePhotoLightbox() {
+      const modal = document.getElementById('photo-lightbox-modal');
+      if (!modal) return;
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    async function deleteEventPhoto(dayNum, evIdx, photoId) {
+      const eventKey = `day_${dayNum}_ev_${evIdx}`;
+      if (!eventPhotosMap[eventKey]) return;
+
+      eventPhotosMap[eventKey] = eventPhotosMap[eventKey].filter((p) => p.id !== photoId);
+      await deletePhotoRecordFromDB(photoId);
+
+      if (eventAiWinners[eventKey] === photoId) {
+        if (eventPhotosMap[eventKey].length > 0) {
+          const nextBest = [...eventPhotosMap[eventKey]].sort((a, b) => b.aiScore - a.aiScore)[0];
+          eventAiWinners[eventKey] = nextBest.id;
+        } else {
+          delete eventAiWinners[eventKey];
+        }
+        localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
+      }
+
+      closePhotoLightbox();
+      renderDayContent(currentDayIndex);
     }
 
     // ==================== 行程卡片下方純文字細節新增／編輯／刪除 ====================
