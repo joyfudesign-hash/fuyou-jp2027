@@ -2639,7 +2639,7 @@
 
         // 只要此行程有照片（>=1 張），左下角即顯示「AI 美感評比」可點擊評選按鈕
         const aiPodiumBtn = photos.length > 0 ? `
-          <button type="button" onclick="runAiPhotoRanking(${data.day}, ${evIdx})" title="點選進行 AI 攝影構圖與色彩美感評比"
+          <button type="button" onclick="runAiPhotoRanking(${data.day}, ${evIdx})" title="讓 AI 看看這組照片並選出最棒的一張"
             class="inline-flex items-center gap-1.5 bg-mustardLight/80 hover:bg-mustardLight border border-[#EADBC2] px-2.5 py-1 rounded-xl transition active:scale-95 cursor-pointer">
             <svg class="w-5 h-5 flex-shrink-0" viewBox="0 0 28 24" fill="none">
               <rect x="2" y="11" width="7.5" height="11" rx="1.2" fill="#E3D2BC" stroke="#5C4938" stroke-width="1.3"/>
@@ -2649,7 +2649,7 @@
               <rect x="18.5" y="14" width="7.5" height="8" rx="1.2" fill="#DFB89A" stroke="#5C4938" stroke-width="1.3"/>
               <text x="22.25" y="20" text-anchor="middle" fill="#4A3B32" font-size="6.5" font-weight="700" font-family="sans-serif">3</text>
             </svg>
-            <span class="text-[11px] font-bold text-[#9A630C]">${winnerPhotoId ? '重新 AI 評比' : 'AI 美感評比'}</span>
+            <span id="ai-rank-btn-text-${data.day}-${evIdx}" class="text-[11px] font-bold text-[#9A630C]">${winnerPhotoId ? '重新 AI 評比' : 'AI 幫我挑最讚'}</span>
           </button>
         ` : '';
 
@@ -2865,6 +2865,7 @@
       });
     }
 
+    // 離線備援口語化評比（當雪場無網路或 API 暫時無法連線時自動啟用，完全不講生硬術語）
     function evaluatePhotoAesthetics(ctx, width, height) {
       try {
         const sampleW = 64;
@@ -2880,9 +2881,6 @@
         let lumSqSum = 0;
         let satSum = 0;
         let edgeScore = 0;
-        let leftWeight = 0;
-        let rightWeight = 0;
-        let rhythmTransitions = 0;
         const total = sampleW * sampleH;
 
         for (let y = 0; y < sampleH; y++) {
@@ -2900,25 +2898,12 @@
             lumSqSum += lum * lum;
             satSum += sat;
 
-            if (x < sampleW / 2) {
-              leftWeight += (1 - lum) * 0.6 + sat * 0.4;
-            } else {
-              rightWeight += (1 - lum) * 0.6 + sat * 0.4;
-            }
-
-            // 三分法則交點區域銳利度與韻律線條評估
             if (x > 0 && y > 0) {
               const leftIdx = idx - 4;
               const topIdx = idx - sampleW * 4;
               const leftLum = (0.299 * pixels[leftIdx] + 0.587 * pixels[leftIdx + 1] + 0.114 * pixels[leftIdx + 2]) / 255;
               const topLum = (0.299 * pixels[topIdx] + 0.587 * pixels[topIdx + 1] + 0.114 * pixels[topIdx + 2]) / 255;
-              const diffH = Math.abs(lum - leftLum);
-              const diffV = Math.abs(lum - topLum);
-              const grad = Math.hypot(diffH, diffV);
-
-              const inRuleOfThirds = (x > sampleW * 0.25 && x < sampleW * 0.75 && y > sampleH * 0.25 && y < sampleH * 0.75);
-              edgeScore += inRuleOfThirds ? grad * 1.45 : grad * 0.75;
-              if (grad > 0.12 && grad < 0.42) rhythmTransitions += 1;
+              edgeScore += Math.hypot(lum - leftLum, lum - topLum);
             }
           }
         }
@@ -2926,42 +2911,161 @@
         const avgLum = lumSum / total;
         const contrast = Math.sqrt(Math.max(0, lumSqSum / total - avgLum * avgLum));
         const avgSat = satSum / total;
-        const sharpness = Math.min(1, (edgeScore / total) * 4.8);
+        const sharpness = Math.min(1, (edgeScore / total) * 4.5);
 
-        // 1. 構圖與視覺重心平衡（左右視覺張力對稱與黃金分割）
-        const totalWeight = Math.max(0.001, leftWeight + rightWeight);
-        const balanceRatio = 1 - Math.abs(leftWeight - rightWeight) / totalWeight;
-        const balanceScore = Math.min(25, Math.max(18, balanceRatio * 25));
+        const rawScore = 80 + sharpness * 8 + Math.min(1, contrast * 3) * 6 + Math.min(1, avgSat * 1.4) * 5;
+        const finalScore = Math.min(98.5, Math.max(82.0, Number(rawScore.toFixed(1))));
 
-        // 2. 光影明暗對比（動態範圍與亮暗部層次）
-        const exposureBalance = Math.max(0, 1 - Math.abs(avgLum - 0.5) * 1.7);
-        const contrastScore = Math.min(25, Math.max(18, (exposureBalance * 0.5 + Math.min(1, contrast * 3.4) * 0.5) * 25));
-
-        // 3. 視覺引導與韻律節奏（線條重複與景深過渡）
-        const rhythmDensity = Math.min(1, (rhythmTransitions / total) * 4.2);
-        const rhythmScore = Math.min(25, Math.max(18, (sharpness * 0.6 + rhythmDensity * 0.4) * 25));
-
-        // 4. 色彩和諧與通透度
-        const colorScore = Math.min(25, Math.max(18, (0.55 + Math.min(0.45, avgSat * 1.35)) * 25));
-
-        const rawScore = balanceScore + contrastScore + rhythmScore + colorScore;
-        const finalScore = Math.min(99.5, Math.max(76.0, Number(rawScore.toFixed(1))));
-
-        const comments = [];
-        comments.push(balanceRatio > 0.86 ? '【構圖平衡】左右視覺重心配置穩重和諧，符合三分法則焦點' : '【構圖張力】非對稱視覺重心營造出鮮明的空間延伸感');
-        comments.push(contrast > 0.21 ? '【明暗對比】亮暗部層次分明，主體與背景輪廓立體通透' : '【光影調性】色調柔和細膩，展現溫潤的空氣感過渡');
-        comments.push(rhythmDensity > 0.42 ? '【韻律節奏】景物線條與光影疏密交錯，具備流暢的視覺引導性' : '【色彩和諧】主色與輔色比例克制得宜，整體畫面純淨耐看');
+        const casualNotes = [
+          avgLum > 0.58 ? '畫面亮晶晶的很有朝氣，一看就覺得當時心情超好！' : '光線感很舒服有故事感，很有日本旅遊的電影氛圍喔！',
+          avgSat > 0.32 ? '顏色拍得超討喜又自然，隨便發限動都會被朋友問爆～' : '色調乾淨耐看，把當下最真實的旅遊回憶都好好留住了！'
+        ];
 
         return {
           score: finalScore,
-          reason: comments.join('\n')
+          reason: casualNotes.join('\n')
         };
       } catch (e) {
         return {
-          score: 89.2,
-          reason: '【構圖平衡】三分構圖焦點明確\n【明暗對比】光影層次自然立體\n【色彩和諧】色調純淨協調'
+          score: 90.5,
+          reason: '這張拍得超有感覺，滿滿都是旅行的快樂回憶！'
         };
       }
+    }
+
+    // 將圖片網址或 dataUrl 轉為供 Gemini 視覺模型讀取的縮小版 Base64
+    function imageSrcToSmallBase64(src, fileId = '') {
+      return new Promise((resolve) => {
+        if (!src) return resolve(null);
+        if (src.startsWith('data:image/')) {
+          const base64 = src.split(',')[1];
+          return resolve(base64 ? { mimeType: 'image/jpeg', data: base64 } : null);
+        }
+
+        const tryLoad = (url, allowFallback) => {
+          const img = new Image();
+          img.crossOrigin = 'anonymous';
+          img.onload = () => {
+            try {
+              const maxSide = 512;
+              let w = img.width;
+              let h = img.height;
+              if (w > maxSide || h > maxSide) {
+                if (w >= h) { h = Math.round((h * maxSide) / w); w = maxSide; }
+                else { w = Math.round((w * maxSide) / h); h = maxSide; }
+              }
+              const c = document.createElement('canvas');
+              c.width = w;
+              c.height = h;
+              c.getContext('2d').drawImage(img, 0, 0, w, h);
+              const base64 = c.toDataURL('image/jpeg', 0.78).split(',')[1];
+              resolve(base64 ? { mimeType: 'image/jpeg', data: base64 } : null);
+            } catch (err) {
+              resolve(null);
+            }
+          };
+          img.onerror = () => {
+            if (allowFallback && fileId) {
+              tryLoad(`https://drive.google.com/thumbnail?id=${fileId}&sz=w800`, false);
+            } else {
+              resolve(null);
+            }
+          };
+          img.src = url;
+        };
+
+        tryLoad(src, true);
+      });
+    }
+
+    // 呼叫 Gemini 語言模型實際觀看照片內容，給出自然親切、幽默口語化的評比與分數
+    async function evaluatePhotosWithGeminiLLM(photos, eventTitle) {
+      const imageParts = [];
+      const validPhotoIds = [];
+
+      for (let i = 0; i < photos.length; i++) {
+        const inlineImg = await imageSrcToSmallBase64(photos[i].dataUrl, photos[i].fileId);
+        if (inlineImg) {
+          imageParts.push({ text: `【第 ${validPhotoIds.length + 1} 張照片】` });
+          imageParts.push({ inlineData: inlineImg });
+          validPhotoIds.push(photos[i].id);
+        }
+      }
+
+      if (validPhotoIds.length === 0) return null;
+
+      const systemPrompt = `你是「傅游之家」日本家族旅遊的隨行攝影好友兼開心果！
+請看這幾張在「${eventTitle}」拍的旅遊照片，用台灣人平常聊天、親切自然、有點幽默又溫暖的口語來點評每張照片，並選出最棒的一張（給予最高分）。
+【重要規則】
+1. 絕對不要講「三分法則、構圖對稱、動態範圍、明暗對比、黃金分割、韻律感」這類生硬的攝影專業術語！
+2. 要直接描述你「在照片裡看到的畫面」：例如大家的表情、動作、雪景、美食看起來有多好吃、富士山有多壯觀、光線多夢幻、姿勢多帥或多可愛，像朋友在旁邊看照片誇獎一樣！
+3. 每張照片給 82.0 到 99.5 之間的分數（一位小數），並拉開一點差距讓第一名實至名歸，評語控制在 35～65 個中文字以內，精簡生動。`;
+
+      const payload = {
+        contents: [{
+          role: 'user',
+          parts: [
+            { text: `這裡共有 ${validPhotoIds.length} 張照片，請幫我們依序點評並打分數：` },
+            ...imageParts
+          ]
+        }],
+        systemInstruction: {
+          parts: [{ text: systemPrompt }]
+        },
+        generationConfig: {
+          responseMimeType: 'application/json',
+          responseSchema: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                photoNumber: { type: 'INTEGER', description: '照片編號，從 1 開始' },
+                score: { type: 'NUMBER', description: '82.0 到 99.5 之間的分數' },
+                comment: { type: 'STRING', description: '自然親切、口語化的點評（不含攝影術語）' }
+              },
+              propertyOrdering: ['photoNumber', 'score', 'comment']
+            }
+          }
+        }
+      };
+
+      const apiKey = '';
+      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+
+      const delays = [1000, 2000, 4000];
+      for (let attempt = 0; attempt <= delays.length; attempt++) {
+        try {
+          const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          if (!response.ok) throw new Error(`HTTP ${response.status}`);
+          const result = await response.json();
+          const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
+          if (!rawText) throw new Error('Empty response');
+          const parsed = JSON.parse(rawText);
+          if (!Array.isArray(parsed)) throw new Error('Invalid array');
+
+          const mapped = {};
+          parsed.forEach((item, idx) => {
+            const targetIdx = (typeof item.photoNumber === 'number' ? item.photoNumber - 1 : idx);
+            const pid = validPhotoIds[targetIdx];
+            if (pid) {
+              const safeScore = Math.min(99.5, Math.max(80.0, Number(Number(item.score || 90).toFixed(1))));
+              mapped[pid] = {
+                score: safeScore,
+                reason: String(item.comment || '').trim()
+              };
+            }
+          });
+          return mapped;
+        } catch (err) {
+          if (attempt === delays.length) return null;
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+      }
+      return null;
     }
 
     // 排隊依序上傳照片到 Google Apps Script，避免多張同時寫入雲端 JSON 產生覆蓋衝突
@@ -3074,17 +3178,56 @@
       fileInput.click();
     }
 
-    function runAiPhotoRanking(dayNum, evIdx) {
+    let isRunningAiRanking = false;
+
+    async function runAiPhotoRanking(dayNum, evIdx) {
+      if (isRunningAiRanking) return;
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = eventPhotosMap[eventKey] || [];
       if (photos.length === 0) return;
 
-      const sorted = [...photos].sort((a, b) => b.aiScore - a.aiScore);
-      const winner = sorted[0];
-      eventAiWinners[eventKey] = winner.id;
-      localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
-      scheduleCloudPush(true);
-      renderDayContent(currentDayIndex);
+      isRunningAiRanking = true;
+      const btnTextEl = document.getElementById(`ai-rank-btn-text-${dayNum}-${evIdx}`);
+      const originalText = btnTextEl ? btnTextEl.textContent : 'AI 幫我挑最讚';
+      if (btnTextEl) {
+        btnTextEl.innerHTML = '<i class="fa-solid fa-sparkles fa-spin mr-1"></i>AI 賞圖點評中...';
+      }
+
+      try {
+        const dayObj = itineraryData.find((d) => d.day === dayNum);
+        const eventTitle = dayObj?.events?.[evIdx]?.title || '日本家族旅遊';
+
+        // 優先呼叫 Gemini 多模態語言模型實際看圖給出口語化點評
+        const llmResults = await evaluatePhotosWithGeminiLLM(photos, eventTitle);
+
+        if (llmResults && Object.keys(llmResults).length > 0) {
+          for (const p of photos) {
+            if (llmResults[p.id]) {
+              p.aiScore = llmResults[p.id].score;
+              p.aiReason = llmResults[p.id].reason;
+              await savePhotoRecordToDB(p);
+            }
+          }
+        }
+
+        const sorted = [...photos].sort((a, b) => b.aiScore - a.aiScore);
+        const winner = sorted[0];
+        eventAiWinners[eventKey] = winner.id;
+        localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
+        scheduleCloudPush(true);
+        renderDayContent(currentDayIndex);
+
+        // 評比完成後自動幫你打開 No.1 冠軍照片大圖，直接看到口語化誇獎！
+        const winnerIdx = photos.findIndex((p) => p.id === winner.id);
+        if (winnerIdx >= 0) {
+          openPhotoLightbox(dayNum, evIdx, winnerIdx);
+        }
+      } finally {
+        isRunningAiRanking = false;
+        if (btnTextEl) {
+          btnTextEl.textContent = originalText;
+        }
+      }
     }
     async function deleteEventPhoto(dayNum, evIdx, photoId) {
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
