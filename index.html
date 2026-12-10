@@ -781,6 +781,11 @@
     ];
 
     const CLOUD_SYNC_URL = 'https://script.google.com/macros/s/AKfycbyrRiRA45PIa5Jr1xsm9j970dzl4YJY21LPsefG6sCYfKq2kg1uzKFqQTq33ghJyzal/exec';
+    const DEVICE_ID = localStorage.getItem('jp2027_device_id') || (() => {
+      const id = 'dev_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 6);
+      localStorage.setItem('jp2027_device_id', id);
+      return id;
+    })();
     let cloudSyncTimer = null;
     let isPullingCloud = false;
     let lastCloudSnapshot = '';
@@ -860,7 +865,7 @@
 
     function buildCloudPayload() {
       const activeIds = [];
-      const uploadingIdsByEvent = {};
+      const myUploadingByEvent = {};
       Object.entries(eventPhotosMap).forEach(([k, arr]) => {
         if (Array.isArray(arr)) {
           const upIds = [];
@@ -872,7 +877,7 @@
               activeIds.push(p.id);
             }
           });
-          if (upIds.length > 0) uploadingIdsByEvent[k] = upIds;
+          if (upIds.length > 0) myUploadingByEvent[k] = upIds;
         }
       });
       const winnerMeta = {};
@@ -892,8 +897,8 @@
         ...eventAiWinners,
         __activePhotoIds: activeIds,
         __activeSyncedAt: Date.now(),
-        __uploadingPhotoIds: uploadingIdsByEvent,
-        __deletingIds: Array.from(deletingPhotoIds),
+        [`__up_${DEVICE_ID}`]: { ts: Date.now(), events: myUploadingByEvent },
+        [`__del_${DEVICE_ID}`]: { ts: Date.now(), ids: Array.from(deletingPhotoIds) },
         __winnerMeta: winnerMeta
       };
       return {
@@ -982,19 +987,37 @@
             cloudActiveSet = new Set(data.eventAiWinners.__activePhotoIds);
             cloudActiveSyncedAt = Number(data.eventAiWinners.__activeSyncedAt || 0);
           }
-          remoteUploadingPhotoIds = (data.eventAiWinners.__uploadingPhotoIds && typeof data.eventAiWinners.__uploadingPhotoIds === 'object')
-            ? data.eventAiWinners.__uploadingPhotoIds
-            : {};
-          remoteDeletingPhotoIds = new Set(Array.isArray(data.eventAiWinners.__deletingIds) ? data.eventAiWinners.__deletingIds : []);
+          // 僅收集「其他手機（非本機 DEVICE_ID）」且 30 秒內仍在活躍的上傳中／刪除中訊號
+          const nextRemoteUploading = {};
+          const nextRemoteDeleting = new Set();
+          const nowMs = Date.now();
+          Object.entries(data.eventAiWinners).forEach(([key, val]) => {
+            if (key.startsWith('__up_') && key !== `__up_${DEVICE_ID}` && val && typeof val === 'object') {
+              if (nowMs - Number(val.ts || 0) < 35000 && val.events && typeof val.events === 'object') {
+                Object.entries(val.events).forEach(([evK, ids]) => {
+                  if (Array.isArray(ids)) {
+                    if (!nextRemoteUploading[evK]) nextRemoteUploading[evK] = [];
+                    ids.forEach((pid) => {
+                      if (pid && !nextRemoteUploading[evK].includes(pid)) nextRemoteUploading[evK].push(pid);
+                    });
+                  }
+                });
+              }
+            } else if (key.startsWith('__del_') && key !== `__del_${DEVICE_ID}` && val && typeof val === 'object') {
+              if (nowMs - Number(val.ts || 0) < 15000 && Array.isArray(val.ids)) {
+                val.ids.forEach((pid) => { if (pid) nextRemoteDeleting.add(pid); });
+              }
+            }
+          });
+          remoteUploadingPhotoIds = nextRemoteUploading;
+          remoteDeletingPhotoIds = nextRemoteDeleting;
           cloudWinnerMeta = (data.eventAiWinners.__winnerMeta && typeof data.eventAiWinners.__winnerMeta === 'object')
             ? data.eventAiWinners.__winnerMeta
             : {};
-          const cleanWinners = { ...data.eventAiWinners };
-          delete cleanWinners.__activePhotoIds;
-          delete cleanWinners.__activeSyncedAt;
-          delete cleanWinners.__uploadingPhotoIds;
-          delete cleanWinners.__deletingIds;
-          delete cleanWinners.__winnerMeta;
+          const cleanWinners = {};
+          Object.entries(data.eventAiWinners).forEach(([k, v]) => {
+            if (!k.startsWith('__')) cleanWinners[k] = v;
+          });
           eventAiWinners = { ...eventAiWinners, ...cleanWinners };
           localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
         }
@@ -1788,29 +1811,29 @@
       isUploadingPhotoQueue = true;
       try {
         while (photoUploadQueue.length > 0) {
-          // 一次並行上傳最多 3 張照片，大幅縮短多張同步等待時間
-          const batch = photoUploadQueue.splice(0, 3);
-          await Promise.all(batch.map(async (task) => {
-            const { record, payload } = task;
-            if (deletedPhotoIds.has(record.id) || deletingPhotoIds.has(record.id)) return;
-            try {
-              await fetch(CLOUD_SYNC_URL, {
-                method: 'POST',
-                mode: 'no-cors',
-                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                body: JSON.stringify(payload)
-              });
-            } catch (e) {}
-            record.isUploading = false;
-            lastPhotoUploadTime = Date.now();
-            await savePhotoRecordToDB(record);
-            const dayNumMatch = Number(record.eventKey.split('_')[1]);
-            const evIdxMatch = Number(record.eventKey.split('_')[3]);
-            renderEventPhotosGrid(dayNumMatch, evIdxMatch);
-            lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
-          }));
+          // 循序逐張寫入雲端，避免多執行緒同時寫入 Google Drive 狀態檔造成互蓋漏張
+          const task = photoUploadQueue.shift();
+          if (!task) continue;
+          const { record, payload } = task;
+          if (deletedPhotoIds.has(record.id) || deletingPhotoIds.has(record.id)) continue;
+          try {
+            await fetch(CLOUD_SYNC_URL, {
+              method: 'POST',
+              mode: 'no-cors',
+              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+              body: JSON.stringify(payload)
+            });
+          } catch (e) {}
+          record.isUploading = false;
+          lastPhotoUploadTime = Date.now();
+          await savePhotoRecordToDB(record);
+          const dayNumMatch = Number(record.eventKey.split('_')[1]);
+          const evIdxMatch = Number(record.eventKey.split('_')[3]);
+          renderEventPhotosGrid(dayNumMatch, evIdxMatch);
+          lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
+          // 每傳完一張就同步更新一次本機剩餘的上傳中清單，讓另一支手機的灰底佔位逐格變成真實照片
+          pushStateToCloud(true);
         }
-        scheduleCloudPush(true);
       } finally {
         isUploadingPhotoQueue = false;
       }
