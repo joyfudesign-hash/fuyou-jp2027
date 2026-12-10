@@ -2917,6 +2917,8 @@
         const sharpness = Math.min(1, (edgeScore / total) * 4.5);
         const isWarmTone = (rSum / total) > (bSum / total) + 0.04;
         const isCoolSnowTone = (bSum / total) > (rSum / total) + 0.03;
+        const isWellBalancedLight = avgLum >= 0.36 && avgLum <= 0.74;
+        const hasClearSubjectFocus = Math.abs(centerLum - avgLum) > 0.055 || contrast > 0.21;
 
         // 結合照片獨特像素指紋與獨立索引產生差異化分數（確保每張分數明顯拉開）
         const fingerprint = Math.abs(Math.round((avgLum * 137 + avgSat * 251 + sharpness * 313) * 100)) + photoIndex * 47;
@@ -2926,43 +2928,55 @@
         return {
           score: finalScore,
           tone: isCoolSnowTone ? 'cool' : isWarmTone ? 'warm' : 'natural',
+          isWellBalancedLight,
+          hasClearSubjectFocus,
+          highSharpness: sharpness > 0.34,
           seed: fingerprint
         };
       } catch (e) {
         return {
           score: Number((85.0 + (photoIndex % 9) * 1.2).toFixed(1)),
           tone: photoIndex % 3 === 0 ? 'cool' : photoIndex % 3 === 1 ? 'warm' : 'natural',
+          isWellBalancedLight: true,
+          hasClearSubjectFocus: true,
+          highSharpness: true,
           seed: photoIndex * 97
         };
       }
     }
 
-    // 專屬台灣口語化不重複點評庫（依據照片真實色調與構圖特徵分組，保證同組每張點評截然不同且貼近畫面）
+    // 中肯、溫和專業的攝影點評庫（依據照片真實光影、對比與構圖特徵分組，保證同組每張評語不重複且不文不對題）
     function buildUniqueOralComments(photosWithMetrics) {
-      const coolSnowBank = [
-        '這張藍白色調超清透，很有日本冬日雪國的療癒空氣感！\n天空跟遠景拍得好乾淨，一眼看過去心情都跟著開闊起來～',
-        '雪地跟冷色光影拍得好有質感，畫面乾淨得像日劇海報！\n把日本冬天獨有的清爽氛圍原汁原味定格下來了～',
-        '這張通透感滿分，連遠方的輪廓都清清楚楚，看了超療癒！\n隨手一拍就像日本旅遊雜誌的封面內頁～'
+      const cleanCompositionBank = [
+        '這張作品的構圖相當簡潔，主體位置安排得恰到好處。\n背景留白乾淨不雜亂，整體視覺呈現出舒服穩重的平衡感。',
+        '畫面的視覺焦點相當明確，一眼就能凝聚在拍攝主體上。\n背景線條俐落有序，讓整張照片看起來格外耐看。',
+        '取景角度掌握得很好，前景與遠景之間拉出了不錯的空間層次。\n整體結構四平八穩，是很紮實的一張旅遊紀錄作品。',
+        '畫面元素精簡得宜，沒有多餘的干擾物分散注意力。\n主體輪廓清晰、比例協調，呈現出自然大方的視覺節奏。'
       ];
-      const warmFoodIndoorBank = [
-        '暖洋洋的光線看起來超溫馨，感覺現場氣氛超級歡樂！\n看著照片就能感受到當時滿滿的幸福感，超有溫度的一張～',
-        '這張色澤好誘人、氣氛超熱鬧，讓人看了忍不住嘴角上揚！\n把全家人聚在一起的快樂瞬間拍得超有臨場感～',
-        '暖色調把現場的幸福氛圍襯托得剛剛好，越看越喜歡！\n發到家族群組絕對立刻被大家瘋狂按讚，這張必存！'
+      const balancedLightBank = [
+        '這張照片的光線分佈相當均勻，亮部與暗部細節都保留得很完整。\n色彩過渡自然柔和，忠實還原了現場的真實氛圍。',
+        '現場光影層次豐富，明暗對比拿捏得恰如其分。\n色調溫潤協調，讓整個畫面的質感提升了不少。',
+        '曝光控制得相當穩健，即使在光線變化較大的環境下依然清晰通透。\n整體色澤乾淨舒服，是一張越看越有味道的作品。'
       ];
-      const dynamicCandidBank = [
-        '這張抓拍的時機剛剛好，畫面自然又有故事感！\n把當下最生動的旅遊瞬間完美定格，完全不用修圖就超好看！',
-        '這張角度取景超特別，把現場熱鬧又悠閒的氣氛都拍進去了！\n連背景的小角落都很有日本街頭味道，超有臨場感～',
-        '主角一眼就很突出，神韻跟動作都超自然不造作！\n自然流露的快樂最動人，這張紀錄下了最真實的旅行節奏！',
-        '視野超開闊、構圖大方俐落，一眼就能看出大家玩得有多開心！\n柔和舒服的日系清新感，是相簿裡最耐看的寶藏照片之一！'
+      const coolClearBank = [
+        '這張作品的色調清透乾淨，冷暖層次分明，很有冬日空氣的通透感。\n畫面細節清晰銳利，遠近景深表現相當自然。',
+        '整體色彩純淨不混濁，光影在畫面中形成了柔和的過渡。\n構圖開闊大器，把現場的空間感完整捕捉了下來。'
+      ];
+      const warmAtmosphereBank = [
+        '暖色調的光影讓整張作品顯得格外溫潤，現場的生活感與溫度表露無遺。\n構圖重心穩固，主體神態自然生動，很有紀念價值。',
+        '光線柔和地灑在主體上，營造出輕鬆愉悅的畫面氛圍。\n色彩飽和度適中，把當下的旅遊片刻記錄得相當真實動人。'
       ];
 
       const usedTexts = new Set();
       return photosWithMetrics.map((item, idx) => {
-        const pool = item.tone === 'cool'
-          ? [...coolSnowBank, ...dynamicCandidBank]
-          : item.tone === 'warm'
-            ? [...warmFoodIndoorBank, ...dynamicCandidBank]
-            : [...dynamicCandidBank, ...coolSnowBank, ...warmFoodIndoorBank];
+        let pool = [...cleanCompositionBank, ...balancedLightBank];
+        if (item.tone === 'cool') {
+          pool = [...coolClearBank, ...cleanCompositionBank, ...balancedLightBank];
+        } else if (item.tone === 'warm') {
+          pool = [...warmAtmosphereBank, ...cleanCompositionBank, ...balancedLightBank];
+        } else if (item.hasClearSubjectFocus) {
+          pool = [...cleanCompositionBank, ...balancedLightBank, ...warmAtmosphereBank];
+        }
 
         let pickIdx = (Math.abs(item.seed || 0) + idx * 3) % pool.length;
         let guard = 0;
@@ -2980,7 +2994,7 @@
       });
     }
 
-    // 呼叫 Gemini 語言模型實際觀看照片內容，給出自然親切、幽默口語化的評比與分數
+    // 呼叫 Gemini 語言模型實際觀看照片內容，給出中肯、專業且貼合畫面的攝影短評與分數
     async function evaluatePhotosWithGeminiLLM(photos, eventTitle) {
       const imageParts = [];
       const validPhotoIds = [];
@@ -2996,18 +3010,18 @@
 
       if (validPhotoIds.length === 0) return null;
 
-      const systemPrompt = `你是「傅游之家」日本家族旅遊的隨行攝影好友兼開心果！
-請看這幾張在「${eventTitle}」拍的旅遊照片，用台灣人平常聊天、親切自然、有點幽默又溫暖的口語來點評每張照片，並選出最棒的一張（給予最高分）。
+      const systemPrompt = `你是「傅游之家」日本家族旅遊的隨行攝影顧問。
+請仔細檢視這幾張在「${eventTitle}」拍攝的照片，以中肯、專業、溫和且客觀的攝影評論語氣進行點評，並選出整體表現最佳的一張（給予最高分）。
 【重要規則】
-1. 絕對不要講「三分法則、構圖對稱、動態範圍、明暗對比、黃金分割、韻律感」這類生硬的攝影專業術語！
-2. 要直接描述你「在照片裡看到的畫面」：例如大家的表情、動作、雪景、美食看起來有多好吃、富士山有多壯觀、光線多夢幻、姿勢多帥或多可愛，像朋友在旁邊看照片誇獎一樣！
-3. 每張照片給 82.0 到 99.5 之間的分數（一位小數），每一張的分數與評語都要明顯不同，讓最高分的那張成為當之無愧的第一名，評語控制在 35～65 個中文字以內，精簡生動。`;
+1. 語氣要中肯、得體、平實自然，就像專業攝影師給予朋友的中肯肯定（例如：「這張作品的構圖相當簡潔，人物表情很自然，光影層次也掌握得恰到好處。」），避免過度口語、誇張浮誇或網路流行語。
+2. 務必「實事求是」，只針對畫面中真實可見的元素評論：如果畫面裡有人物，就點評人物神態、互動或站位；如果沒有人物（純風景、建築、美食或靜物），絕對不要憑空編造「人物表情」，而是專注評論景物構圖、光影明暗、色彩層次與空間感。
+3. 每張照片給予 82.0 到 99.5 之間的分數（一位小數），每張的分數與短評都必須根據各自畫面差異有所區隔，短評控制在 35～65 個中文字以內，精準簡練。`;
 
       const payload = {
         contents: [{
           role: 'user',
           parts: [
-            { text: `這裡共有 ${validPhotoIds.length} 張照片，請幫我們依序點評並打分數：` },
+            { text: `這裡共有 ${validPhotoIds.length} 張照片，請依序針對每張的實際畫面進行中肯的攝影點評與評分：` },
             ...imageParts
           ]
         }],
@@ -3023,7 +3037,7 @@
               properties: {
                 photoNumber: { type: 'INTEGER', description: '照片編號，從 1 開始' },
                 score: { type: 'NUMBER', description: '82.0 到 99.5 之間的分數' },
-                comment: { type: 'STRING', description: '自然親切、口語化的點評（不含攝影術語）' }
+                comment: { type: 'STRING', description: '中肯、貼合畫面實際內容的簡練攝影點評' }
               },
               propertyOrdering: ['photoNumber', 'score', 'comment']
             }
