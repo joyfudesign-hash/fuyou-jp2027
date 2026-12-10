@@ -864,7 +864,6 @@
     }
 
     function buildCloudPayload() {
-      const activeIds = [];
       const myUploadingByEvent = {};
       Object.entries(eventPhotosMap).forEach(([k, arr]) => {
         if (Array.isArray(arr)) {
@@ -873,8 +872,6 @@
             if (!p || !p.id || deletedPhotoIds.has(p.id)) return;
             if (p.isUploading) {
               upIds.push(p.id);
-            } else {
-              activeIds.push(p.id);
             }
           });
           if (upIds.length > 0) myUploadingByEvent[k] = upIds;
@@ -895,8 +892,6 @@
       });
       const syncedWinners = {
         ...eventAiWinners,
-        __activePhotoIds: activeIds,
-        __activeSyncedAt: Date.now(),
         [`__up_${DEVICE_ID}`]: { ts: Date.now(), events: myUploadingByEvent },
         [`__del_${DEVICE_ID}`]: { ts: Date.now(), ids: Array.from(deletingPhotoIds) },
         __winnerMeta: winnerMeta
@@ -957,8 +952,6 @@
         const data = await res.json();
         if (!data || typeof data !== 'object') return;
 
-        let cloudActiveSet = null;
-        let cloudActiveSyncedAt = 0;
         let cloudWinnerMeta = {};
 
         if (Array.isArray(data.deletedPhotoIds) && data.deletedPhotoIds.length > 0) {
@@ -983,17 +976,13 @@
           localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
         }
         if (data.eventAiWinners && typeof data.eventAiWinners === 'object') {
-          if (Array.isArray(data.eventAiWinners.__activePhotoIds)) {
-            cloudActiveSet = new Set(data.eventAiWinners.__activePhotoIds);
-            cloudActiveSyncedAt = Number(data.eventAiWinners.__activeSyncedAt || 0);
-          }
-          // 僅收集「其他手機（非本機 DEVICE_ID）」且 30 秒內仍在活躍的上傳中／刪除中訊號
+          // 僅收集「其他手機（非本機 DEVICE_ID）」且活躍中的上傳中／刪除中訊號
           const nextRemoteUploading = {};
           const nextRemoteDeleting = new Set();
           const nowMs = Date.now();
           Object.entries(data.eventAiWinners).forEach(([key, val]) => {
             if (key.startsWith('__up_') && key !== `__up_${DEVICE_ID}` && val && typeof val === 'object') {
-              if (nowMs - Number(val.ts || 0) < 35000 && val.events && typeof val.events === 'object') {
+              if (nowMs - Number(val.ts || 0) < 60000 && val.events && typeof val.events === 'object') {
                 Object.entries(val.events).forEach(([evK, ids]) => {
                   if (Array.isArray(ids)) {
                     if (!nextRemoteUploading[evK]) nextRemoteUploading[evK] = [];
@@ -1022,17 +1011,8 @@
           localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
         }
         if (data.eventPhotosMap && typeof data.eventPhotosMap === 'object') {
-          const isAllowedPhoto = (p) => {
-            if (!p || !p.id || deletedPhotoIds.has(p.id)) return false;
-            if (p.isUploading) return true;
-            const photoTs = Number(p.createdAt || 0);
-            if (cloudActiveSet && cloudActiveSyncedAt > 0 && photoTs > 0 && photoTs < (cloudActiveSyncedAt - 5000) && !cloudActiveSet.has(p.id)) {
-              deletedPhotoIds.add(p.id);
-              deletePhotoRecordFromDB(p.id);
-              return false;
-            }
-            return true;
-          };
+          // 僅過濾明確已刪除的 photoId，絕不誤殺多張連續上傳的新照片
+          const isAllowedPhoto = (p) => Boolean(p && p.id && !deletedPhotoIds.has(p.id));
           const mergedMap = {};
           const allKeys = new Set([...Object.keys(eventPhotosMap), ...Object.keys(data.eventPhotosMap)]);
           allKeys.forEach((k) => {
