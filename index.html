@@ -786,6 +786,7 @@
     let lastCloudSnapshot = '';
     let lastRenderedDayFingerprint = '';
     let lastRenderedChecklistFingerprint = '';
+    let lastSignalSentAt = 0;
 
     let currentDayIndex = 0;
     let dayMemos = JSON.parse(localStorage.getItem('jp2027_day_memos')) || {};
@@ -907,12 +908,16 @@
     function scheduleCloudPush(immediate = false) {
       if (!CLOUD_SYNC_URL) return;
       clearTimeout(cloudSyncTimer);
+      if (immediate) {
+        pushStateToCloud(true);
+        return;
+      }
       cloudSyncTimer = setTimeout(() => {
-        pushStateToCloud();
-      }, immediate ? 40 : 600);
+        pushStateToCloud(false);
+      }, 450);
     }
 
-    async function pushStateToCloud() {
+    async function pushStateToCloud(forceImmediate = false) {
       if (!CLOUD_SYNC_URL) return;
       const payload = buildCloudPayload();
       const snapshot = JSON.stringify({
@@ -921,28 +926,32 @@
         eventAiWinners: payload.eventAiWinners,
         deletedPhotoIds: payload.deletedPhotoIds
       });
-      if (snapshot === lastCloudSnapshot) return;
+      if (!forceImmediate && snapshot === lastCloudSnapshot) return;
       lastCloudSnapshot = snapshot;
+      lastSignalSentAt = Date.now();
 
       try {
-        await fetch(CLOUD_SYNC_URL, {
+        await fetch(`${CLOUD_SYNC_URL}?action=syncState&t=${Date.now()}`, {
           method: 'POST',
           mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          keepalive: true,
           body: JSON.stringify(payload)
         });
       } catch (e) {}
     }
 
     async function pullStateFromCloud() {
-      if (!CLOUD_SYNC_URL) return;
+      if (!CLOUD_SYNC_URL || isPullingCloud) return;
+      isPullingCloud = true;
       try {
-        const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
+        const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&r=${Math.random().toString(36).slice(2)}`, {
+          method: 'GET',
+          cache: 'reload'
+        });
         if (!res.ok) return;
         const data = await res.json();
         if (!data || typeof data !== 'object') return;
 
-        isPullingCloud = true;
         let cloudActiveSet = null;
         let cloudActiveSyncedAt = 0;
         let cloudWinnerMeta = {};
@@ -1072,7 +1081,7 @@
       });
       setInterval(() => {
         if (document.visibilityState === 'visible') pullStateFromCloud();
-      }, 2500);
+      }, 1800);
     }
 
     function initThemeToggle() {
@@ -1837,7 +1846,7 @@
         // 先立刻渲染所有選中照片的「同步上傳中」小圖，無需等待壓縮完成，並立即推播訊號給另一支手機
         renderEventPhotosGrid(dayNum, evIdx);
         lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
-        scheduleCloudPush(true);
+        pushStateToCloud(true);
 
         for (const task of pendingTasks) {
           const { file, record, instantBlobUrl } = task;
@@ -2014,7 +2023,7 @@
       // 小圖立即顯示「同步刪除中」遮罩並推播給另一支手機，大圖燈箱同步跳往下一張方便連續刪除
       renderEventPhotosGrid(dayNum, evIdx);
       lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
-      scheduleCloudPush(true);
+      pushStateToCloud(true);
 
       const visibleAfterDelete = photos.filter((p) => !deletingPhotoIds.has(p.id));
       if (visibleAfterDelete.length === 0) {
