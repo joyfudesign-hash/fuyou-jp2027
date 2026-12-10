@@ -1816,10 +1816,13 @@
       const photos = eventPhotosMap[eventKey] || [];
       const targetIdx = photos.findIndex((p) => p.id === photoId);
       if (targetIdx === -1) return;
+      const targetPhoto = photos[targetIdx];
 
       deletedPhotoIds.add(photoId);
       lastPhotoDeleteTime = Date.now();
-      localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds).slice(-200)));
+      localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
+
+      photoUploadQueue = photoUploadQueue.filter((task) => task.record?.id !== photoId);
 
       const remaining = photos.filter((p) => p.id !== photoId);
       eventPhotosMap[eventKey] = remaining;
@@ -1834,12 +1837,28 @@
 
       if (remaining.length === 0) {
         closePhotoLightbox();
-        return;
+      } else {
+        const nextIdx = Math.min(targetIdx, remaining.length - 1);
+        lightboxContext = { dayNum, evIdx, photoIdx: nextIdx };
+        renderPhotoLightboxContent();
       }
 
-      const nextIdx = Math.min(targetIdx, remaining.length - 1);
-      lightboxContext = { dayNum, evIdx, photoIdx: nextIdx };
-      renderPhotoLightboxContent();
+      if (CLOUD_SYNC_URL) {
+        try {
+          await fetch(CLOUD_SYNC_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'deletePhoto',
+              photoId,
+              fileId: targetPhoto?.fileId || '',
+              eventKey,
+              winnerId: eventAiWinners[eventKey] || null
+            })
+          });
+        } catch (e) {}
+      }
       scheduleCloudPush(true);
     }
 
