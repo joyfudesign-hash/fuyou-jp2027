@@ -790,6 +790,7 @@
     let memoSaveTimer = null;
     let eventPhotosMap = {};
     let eventAiWinners = JSON.parse(localStorage.getItem('jp2027_event_ai_winners')) || {};
+    let lastPhotoUploadTime = 0;
     let uploadingPhotoContext = null;
     let photoUploadQueue = [];
     let isUploadingPhotoQueue = false;
@@ -905,7 +906,7 @@
     }
 
     async function pullStateFromCloud() {
-      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0 || (Date.now() - lastPhotoDeleteTime < 4500)) return;
+      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0 || (Date.now() - lastPhotoDeleteTime < 4500) || (Date.now() - lastPhotoUploadTime < 6000)) return;
       try {
         const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
         if (!res.ok) return;
@@ -915,6 +916,7 @@
         isPullingCloud = true;
         let hasUpdated = false;
         let cloudActiveSet = null;
+        let cloudActiveSyncedAt = 0;
 
         if (Array.isArray(data.deletedPhotoIds) && data.deletedPhotoIds.length > 0) {
           let addedDeleted = false;
@@ -943,6 +945,7 @@
         if (data.eventAiWinners && typeof data.eventAiWinners === 'object') {
           if (Array.isArray(data.eventAiWinners.__activePhotoIds)) {
             cloudActiveSet = new Set(data.eventAiWinners.__activePhotoIds);
+            cloudActiveSyncedAt = Number(data.eventAiWinners.__activeSyncedAt || 0);
           }
           const cleanWinners = { ...data.eventAiWinners };
           delete cleanWinners.__activePhotoIds;
@@ -955,7 +958,9 @@
           const isAllowedPhoto = (p) => {
             if (!p || !p.id || deletedPhotoIds.has(p.id)) return false;
             if (p.isUploading) return true;
-            if (cloudActiveSet && !cloudActiveSet.has(p.id)) {
+            // 僅過濾掉「早於淨空基準時間」且不在白名單裡的歷史測試舊照；新上傳照片一律放行
+            const photoTs = Number(p.createdAt || 0);
+            if (cloudActiveSet && cloudActiveSyncedAt > 0 && photoTs > 0 && photoTs < (cloudActiveSyncedAt - 5000) && !cloudActiveSet.has(p.id)) {
               deletedPhotoIds.add(p.id);
               deletePhotoRecordFromDB(p.id);
               return false;
@@ -1677,9 +1682,11 @@
             });
           } catch (e) {}
           record.isUploading = false;
+          lastPhotoUploadTime = Date.now();
           await savePhotoRecordToDB(record);
           renderDayContent(currentDayIndex);
         }
+        scheduleCloudPush(true);
       } finally {
         isUploadingPhotoQueue = false;
       }
