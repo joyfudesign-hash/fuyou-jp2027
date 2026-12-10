@@ -982,7 +982,7 @@
                   ...cp,
                   dataUrl: lp.dataUrl || cp.dataUrl,
                   aiScore: lp.aiScore ?? cp.aiScore ?? 94.0,
-                  aiReason: lp.aiReason || cp.aiReason || '',
+                  aiReason: (lp.aiReason && lp.aiReason.trim()) ? lp.aiReason : (cp.aiReason || ''),
                   isEvaluated: isCurrentWinner,
                   evaluatedAt: lp.evaluatedAt || Date.now()
                 };
@@ -990,8 +990,8 @@
               return {
                 ...cp,
                 dataUrl: lp?.dataUrl || cp.dataUrl,
-                aiScore: isCurrentWinner ? (cp.aiScore ?? 94.0) : null,
-                aiReason: isCurrentWinner ? (cp.aiReason || '') : '',
+                aiScore: isCurrentWinner ? (cp.aiScore ?? lp?.aiScore ?? 94.0) : null,
+                aiReason: isCurrentWinner ? ((cp.aiReason && cp.aiReason.trim()) ? cp.aiReason : (lp?.aiReason || '')) : '',
                 isEvaluated: isCurrentWinner
               };
             });
@@ -1001,16 +1001,20 @@
               ...localPending.filter((p) => !cloudIds.has(p.id))
             ];
           });
-          localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
           eventPhotosMap = mergedMap;
         }
-
-        // 僅在畫面資料指紋真正變動時才重繪，徹底避免每幾秒小圖閃一下
+        // 僅在畫面資料指紋真正變動時才局部更新，徹底避免每幾秒小圖閃一下
         const memoInput = document.getElementById('day-memo-input');
         const isEditingMemo = memoInput && document.activeElement === memoInput;
         const nextDayFp = getDayRenderFingerprint(currentDayIndex);
         if (!isEditingMemo && nextDayFp !== lastRenderedDayFingerprint) {
-          renderDayContent(currentDayIndex);
+          const curDayObj = itineraryData[currentDayIndex];
+          if (curDayObj) {
+            curDayObj.events.forEach((_, evIdx) => {
+              renderEventPhotosGrid(curDayObj.day, evIdx);
+            });
+            lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
+          }
         }
         const nextChecklistFp = JSON.stringify(checklistItems);
         if (nextChecklistFp !== lastRenderedChecklistFingerprint) {
@@ -1210,19 +1214,77 @@
       lastRenderedDayFingerprint = '';
       renderDateSelector();
       renderDayContent(index);
+      const activeBtn = document.getElementById(`day-tab-${index}`);
+      if (activeBtn) {
+        activeBtn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      }
     }
 
     function getDayRenderFingerprint(index) {
       const data = itineraryData[index];
       if (!data) return '';
-      const eventsSig = data.events.map((_, evIdx) => {
-        const noteKey = `day_${data.day}_ev_${evIdx}`;
-        const photos = eventPhotosMap[noteKey] || [];
-        const winnerId = eventAiWinners[noteKey] || '';
-        const photosSig = photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) ? 1 : 0}:${p.aiScore || ''}`).join(',');
-        return `${noteKey}|w=${winnerId}|p=${photosSig}`;
-      }).join(';');
-      return `d=${data.day}|m=${dayMemos[`day_${data.day}`] || ''}|${eventsSig}`;
+      const evFp = data.events.map((_, evIdx) => {
+        const k = `day_${data.day}_ev_${evIdx}`;
+        const list = eventPhotosMap[k] || [];
+        return `${eventAiWinners[k] || ''}:${list.map((p) => `${p.id}_${p.isUploading ? 1 : 0}_${deletingPhotoIds.has(p.id) ? 1 : 0}_${p.aiScore || ''}`).join(',')}`;
+      }).join('|');
+      return `${data.day}::${dayMemos[`day_${data.day}`] || ''}::${evFp}`;
+    }
+
+    function renderEventPhotosGrid(dayNum, evIdx) {
+      const gridContainer = document.getElementById(`event-photos-grid-${dayNum}-${evIdx}`);
+      if (!gridContainer) return;
+      const noteKey = `day_${dayNum}_ev_${evIdx}`;
+      const photos = eventPhotosMap[noteKey] || [];
+      const winnerPhotoId = eventAiWinners[noteKey] || null;
+      const gridSig = `${winnerPhotoId || ''}|` + photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) ? 1 : 0}:${p.aiScore || ''}:${p.dataUrl ? p.dataUrl.slice(0, 32) : ''}`).join(',');
+      if (gridContainer.dataset.sig === gridSig) return;
+      gridContainer.dataset.sig = gridSig;
+
+      if (photos.length === 0) {
+        gridContainer.innerHTML = '';
+        return;
+      }
+
+      gridContainer.innerHTML = `
+        <div class="grid grid-cols-3 gap-2 mb-3">
+          ${photos.map((photo, pIdx) => {
+            const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
+            const isUploading = Boolean(photo.isUploading);
+            const isDeleting = deletingPhotoIds.has(photo.id);
+            return `
+              <div ${isDeleting ? '' : `onclick="openPhotoLightbox(${dayNum}, ${evIdx}, ${pIdx})"`}
+                class="relative aspect-[4/3] rounded-xl transition ${isDeleting ? 'cursor-wait' : 'cursor-pointer active:scale-95'} ${
+                  isWinner
+                    ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
+                    : 'border border-[#DFD5C7] shadow-xs'
+                } bg-paperDark">
+                <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}"
+                  class="w-full h-full object-cover rounded-[10px] transition-opacity duration-200 ${(isUploading || isDeleting) ? 'opacity-65' : 'opacity-100'}" />
+                ${isUploading ? `
+                  <div class="absolute inset-0 rounded-[10px] bg-black/35 backdrop-blur-[1px] flex flex-col items-center justify-center text-white pointer-events-none">
+                    <i class="fa-solid fa-cloud-arrow-up fa-bounce text-xs mb-1"></i>
+                    <span class="text-[10px] font-bold tracking-tight px-1.5 py-0.5 rounded-full bg-black/55">同步上傳中</span>
+                  </div>
+                ` : ''}
+                ${isDeleting ? `
+                  <div class="absolute inset-0 rounded-[10px] bg-black/50 backdrop-blur-[1px] flex flex-col items-center justify-center text-white pointer-events-none">
+                    <i class="fa-solid fa-spinner fa-spin text-xs mb-1"></i>
+                    <span class="text-[10px] font-bold tracking-tight px-1.5 py-0.5 rounded-full bg-[#C86D51]/90">同步刪除中</span>
+                  </div>
+                ` : ''}
+                ${isWinner && !isDeleting ? `
+                  <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md pointer-events-none" title="第 1 名照片">
+                    <span class="inline-flex items-center gap-0.5 bg-gradient-to-r from-[#F6C85F] to-[#D49A42] text-[#4A3B32] text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-white shadow-xs">
+                      <i class="fa-solid fa-crown text-[9px]"></i> 第1名
+                    </span>
+                  </div>
+                ` : ''}
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `;
     }
 
     function renderDayContent(index) {
@@ -1272,49 +1334,6 @@
       timelineContainer.innerHTML = data.events.map((ev, evIdx) => {
         const style = categoryStyles[ev.category] || categoryStyles['景點探索'];
         const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(ev.mapQuery)}`;
-        const noteKey = `day_${data.day}_ev_${evIdx}`;
-        const photos = eventPhotosMap[noteKey] || [];
-        const winnerPhotoId = eventAiWinners[noteKey] || null;
-
-        const uploadedPhotosGrid = photos.length > 0 ? `
-          <div class="grid grid-cols-3 gap-2 mb-3">
-            ${photos.map((photo, pIdx) => {
-              const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
-              const isUploading = Boolean(photo.isUploading);
-              const isDeleting = deletingPhotoIds.has(photo.id);
-              return `
-                <div ${isDeleting ? '' : `onclick="openPhotoLightbox(${data.day}, ${evIdx}, ${pIdx})"`}
-                  class="relative aspect-[4/3] rounded-xl transition ${isDeleting ? 'cursor-wait' : 'cursor-pointer active:scale-95'} ${
-                    isWinner
-                      ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
-                      : 'border border-[#DFD5C7] shadow-xs'
-                  } bg-paperDark">
-                  <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" loading="lazy"
-                    class="w-full h-full object-cover rounded-[10px] transition-opacity duration-200 ${(isUploading || isDeleting) ? 'opacity-65' : 'opacity-100'}" />
-                  ${isUploading ? `
-                    <div class="absolute inset-0 rounded-[10px] bg-black/35 backdrop-blur-[1px] flex flex-col items-center justify-center text-white pointer-events-none">
-                      <i class="fa-solid fa-cloud-arrow-up fa-bounce text-xs mb-1"></i>
-                      <span class="text-[10px] font-bold tracking-tight px-1.5 py-0.5 rounded-full bg-black/55">同步上傳中</span>
-                    </div>
-                  ` : ''}
-                  ${isDeleting ? `
-                    <div class="absolute inset-0 rounded-[10px] bg-black/50 backdrop-blur-[1px] flex flex-col items-center justify-center text-white pointer-events-none">
-                      <i class="fa-solid fa-spinner fa-spin text-xs mb-1"></i>
-                      <span class="text-[10px] font-bold tracking-tight px-1.5 py-0.5 rounded-full bg-[#C86D51]/90">同步刪除中</span>
-                    </div>
-                  ` : ''}
-                  ${isWinner && !isDeleting ? `
-                    <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md pointer-events-none" title="第 1 名照片">
-                      <span class="inline-flex items-center gap-0.5 bg-gradient-to-r from-[#F6C85F] to-[#D49A42] text-[#4A3B32] text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-white shadow-xs">
-                        <i class="fa-solid fa-crown text-[9px]"></i> 第1名
-                      </span>
-                    </div>
-                  ` : ''}
-                </div>
-              `;
-            }).join('')}
-          </div>
-        ` : '';
 
         return `
           <div class="relative bg-white rounded-2xl p-4 shadow-card border border-[#EAE1D5]">
@@ -1331,7 +1350,7 @@
             </div>
             <h3 class="font-bold text-base text-ink leading-snug mb-1.5">${ev.title}</h3>
             <p class="text-sm text-inkLight leading-relaxed mb-3">${ev.desc}</p>
-            ${uploadedPhotosGrid}
+            <div id="event-photos-grid-${data.day}-${evIdx}"></div>
             <div class="flex items-center justify-between gap-2">
               <div class="flex items-center gap-2">
                 <button type="button" onclick="triggerEventPhotoUpload(${data.day}, ${evIdx})" title="上傳照片"
@@ -1353,6 +1372,10 @@
           </div>
         `;
       }).join('');
+
+      data.events.forEach((_, evIdx) => {
+        renderEventPhotosGrid(data.day, evIdx);
+      });
 
       const memoTitle = document.getElementById('day-memo-title');
       const memoInput = document.getElementById('day-memo-input');
@@ -1716,7 +1739,10 @@
             record.isUploading = false;
             lastPhotoUploadTime = Date.now();
             await savePhotoRecordToDB(record);
-            renderDayContent(currentDayIndex);
+            const dayNumMatch = Number(record.eventKey.split('_')[1]);
+            const evIdxMatch = Number(record.eventKey.split('_')[3]);
+            renderEventPhotosGrid(dayNumMatch, evIdxMatch);
+            lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
           }));
         }
         scheduleCloudPush(true);
@@ -1736,41 +1762,63 @@
         const eventKey = `day_${dayNum}_ev_${evIdx}`;
         if (!eventPhotosMap[eventKey]) eventPhotosMap[eventKey] = [];
 
+        const pendingTasks = [];
         for (let i = 0; i < files.length; i++) {
           const file = files[i];
           if (!file.type.startsWith('image/')) continue;
-          const processed = await processAndAnalyzeImageFile(file);
           const photoId = `photo_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
           const createdAt = Date.now() + i;
+          const instantBlobUrl = URL.createObjectURL(file);
           const record = {
             id: photoId,
             eventKey,
-            dataUrl: processed.dataUrl,
+            dataUrl: instantBlobUrl,
             aiScore: null,
             aiReason: '',
             isEvaluated: false,
             createdAt,
-            isUploading: Boolean(CLOUD_SYNC_URL)
+            isUploading: true
           };
           eventPhotosMap[eventKey].push(record);
-          await savePhotoRecordToDB(record);
-          renderDayContent(currentDayIndex);
+          pendingTasks.push({ file, record, instantBlobUrl });
+        }
 
-          if (CLOUD_SYNC_URL) {
-            photoUploadQueue.push({
-              record,
-              payload: {
-                action: 'uploadPhoto',
-                photoId,
-                eventKey,
-                fileName: `Day${dayNum}_Ev${evIdx + 1}_${photoId}.jpg`,
-                mimeType: 'image/jpeg',
-                base64: processed.dataUrl.split(',')[1] || '',
-                createdAt,
-                winnerId: eventAiWinners[eventKey] || null
-              }
-            });
-            processPhotoUploadQueue();
+        // 先立刻渲染所有選中照片的「同步上傳中」小圖，無需等待壓縮完成
+        renderEventPhotosGrid(dayNum, evIdx);
+        lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
+
+        for (const task of pendingTasks) {
+          const { file, record, instantBlobUrl } = task;
+          try {
+            const processed = await processAndAnalyzeImageFile(file);
+            record.dataUrl = processed.dataUrl;
+            URL.revokeObjectURL(instantBlobUrl);
+            if (!CLOUD_SYNC_URL) {
+              record.isUploading = false;
+            }
+            await savePhotoRecordToDB(record);
+            renderEventPhotosGrid(dayNum, evIdx);
+            lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
+
+            if (CLOUD_SYNC_URL && !deletedPhotoIds.has(record.id)) {
+              photoUploadQueue.push({
+                record,
+                payload: {
+                  action: 'uploadPhoto',
+                  photoId: record.id,
+                  eventKey,
+                  fileName: `Day${dayNum}_Ev${evIdx + 1}_${record.id}.jpg`,
+                  mimeType: 'image/jpeg',
+                  base64: processed.dataUrl.split(',')[1] || '',
+                  createdAt: record.createdAt,
+                  winnerId: eventAiWinners[eventKey] || null
+                }
+              });
+              processPhotoUploadQueue();
+            }
+          } catch (err) {
+            record.isUploading = false;
+            renderEventPhotosGrid(dayNum, evIdx);
           }
         }
       });
@@ -1858,7 +1906,8 @@
         }
 
         scheduleCloudPush(true);
-        renderDayContent(currentDayIndex);
+        renderEventPhotosGrid(dayNum, evIdx);
+        lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
       } finally {
         isRunningAiRanking = false;
         if (btnTextEl) btnTextEl.textContent = originalText;
@@ -1911,8 +1960,9 @@
 
       photoUploadQueue = photoUploadQueue.filter((task) => task.record?.id !== photoId);
 
-      // 小圖先保留並顯示「同步刪除中」，大圖燈箱立即跳往下一張方便連續刪除
-      renderDayContent(currentDayIndex);
+      // 小圖立即顯示「同步刪除中」遮罩，大圖燈箱同步跳往下一張方便連續刪除
+      renderEventPhotosGrid(dayNum, evIdx);
+      lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
 
       const visibleAfterDelete = photos.filter((p) => !deletingPhotoIds.has(p.id));
       if (visibleAfterDelete.length === 0) {
@@ -1925,9 +1975,8 @@
         renderPhotoLightboxContent();
       }
 
-      if (CLOUD_SYNC_URL) {
-        try {
-          await fetch(CLOUD_SYNC_URL, {
+      const deleteRequestPromise = CLOUD_SYNC_URL
+        ? fetch(CLOUD_SYNC_URL, {
             method: 'POST',
             mode: 'no-cors',
             headers: { 'Content-Type': 'text/plain;charset=utf-8' },
@@ -1938,9 +1987,13 @@
               eventKey,
               winnerId: eventAiWinners[eventKey] === photoId ? null : (eventAiWinners[eventKey] || null)
             })
-          });
-        } catch (e) {}
-      }
+          }).catch(() => {})
+        : Promise.resolve();
+
+      await Promise.all([
+        deleteRequestPromise,
+        new Promise((resolve) => setTimeout(resolve, 650))
+      ]);
 
       deletingPhotoIds.delete(photoId);
       eventPhotosMap[eventKey] = (eventPhotosMap[eventKey] || []).filter((p) => p.id !== photoId);
@@ -1951,7 +2004,8 @@
       }
 
       await deletePhotoRecordFromDB(photoId);
-      renderDayContent(currentDayIndex);
+      renderEventPhotosGrid(dayNum, evIdx);
+      lastRenderedDayFingerprint = getDayRenderFingerprint(currentDayIndex);
       if (lightboxContext) {
         renderPhotoLightboxContent();
       }
