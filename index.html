@@ -1616,6 +1616,8 @@
     let uploadingPhotoContext = null;
     let photoUploadQueue = [];
     let isUploadingPhotoQueue = false;
+    let deletedPhotoIds = new Set(JSON.parse(localStorage.getItem('jp2027_deleted_photo_ids') || '[]'));
+    let lastPhotoDeleteTime = 0;
     let lightboxContext = null; // { dayNum, evIdx, photoIdx }
     let checklistItems = JSON.parse(localStorage.getItem('jp2027_checklist')) || defaultChecklist;
     let expenses = JSON.parse(localStorage.getItem('jp2027_expenses')) || [
@@ -1706,8 +1708,8 @@
     }
 
     async function pullStateFromCloud() {
-      // 若正在逐張排隊上傳照片，暫緩背景拉取，等整批上傳完成後再同步最新狀態，避免覆蓋本機上傳進度
-      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0) return;
+      // 若正在逐張排隊上傳照片或剛刪除照片 4 秒內，暫緩背景拉取，避免覆蓋本機操作狀態
+      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0 || (Date.now() - lastPhotoDeleteTime < 4500)) return;
       try {
         const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}`, {
           method: 'GET',
@@ -1750,9 +1752,10 @@
           const allKeys = new Set([...Object.keys(eventPhotosMap), ...Object.keys(data.eventPhotosMap)]);
           allKeys.forEach((k) => {
             const localList = Array.isArray(eventPhotosMap[k]) ? eventPhotosMap[k] : [];
-            const cloudList = Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : [];
+            const cloudList = (Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : [])
+              .filter((cp) => !deletedPhotoIds.has(cp.id));
             const localById = new Map(localList.map((p) => [p.id, p]));
-            const localPending = localList.filter((p) => p.isUploading);
+            const localPending = localList.filter((p) => p.isUploading && !deletedPhotoIds.has(p.id));
             const cloudIds = new Set(cloudList.map((p) => p.id));
 
             const mergedCloud = cloudList.map((cp) => {
@@ -2626,11 +2629,10 @@
                   } bg-paperDark">
                   <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" loading="lazy"
                     onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';if('${photo.fileId || ''}')this.src='https://drive.google.com/thumbnail?id=${photo.fileId || ''}&sz=w1000';}"
-                    class="w-full h-full object-cover rounded-[10px] ${photo.isUploading ? 'opacity-65' : ''}" />
+                    class="w-full h-full object-cover rounded-[10px]" />
                   ${photo.isUploading ? `
-                    <div class="absolute inset-0 flex flex-col items-center justify-center bg-black/35 rounded-[10px] text-white text-[10px] font-bold gap-1">
-                      <i class="fa-solid fa-cloud-arrow-up fa-bounce text-sm"></i>
-                      <span>${photo.uploadStatusText || '同步中...'}</span>
+                    <div title="背景雲端備份中" class="absolute bottom-1.5 right-1.5 w-5 h-5 rounded-full bg-black/55 text-white flex items-center justify-center text-[10px] shadow-xs pointer-events-none">
+                      <i class="fa-solid fa-cloud-arrow-up fa-fade"></i>
                     </div>
                   ` : ''}
                   ${isWinner ? `
@@ -2928,43 +2930,52 @@
         };
       } catch (e) {
         return {
-          score: Number((84.5 + ((photoIndex * 2.3) % 12)).toFixed(1)),
+          score: Number((85.0 + (photoIndex % 9) * 1.2).toFixed(1)),
           tone: photoIndex % 3 === 0 ? 'cool' : photoIndex % 3 === 1 ? 'warm' : 'natural',
-          seed: 101 + photoIndex * 53
+          seed: photoIndex * 97
         };
       }
     }
 
-    // 專屬台灣口語化不重複點評庫（保證同組照片每張拿到的評語 100% 都不一樣）
+    // 專屬台灣口語化不重複點評庫（依據照片真實色調與構圖特徵分組，保證同組每張點評截然不同且貼近畫面）
     function buildUniqueOralComments(photosWithMetrics) {
-      const commentBank = [
-        '這張藍白色調超清透，很有日本冬日雪國的療癒空氣感！\n天空跟遠景拍得好乾淨，一眼看過去心情都跟着開闊起來～',
+      const coolSnowBank = [
+        '這張藍白色調超清透，很有日本冬日雪國的療癒空氣感！\n天空跟遠景拍得好乾淨，一眼看過去心情都跟著開闊起來～',
+        '雪地跟冷色光影拍得好有質感，畫面乾淨得像日劇海報！\n把日本冬天獨有的清爽氛圍原汁原味定格下來了～',
+        '這張通透感滿分，連遠方的輪廓都清清楚楚，看了超療癒！\n隨手一拍就像日本旅遊雜誌的封面內頁～'
+      ];
+      const warmFoodIndoorBank = [
         '暖洋洋的光線看起來超溫馨，感覺現場氣氛超級歡樂！\n看著照片就能感受到當時滿滿的幸福感，超有溫度的一張～',
+        '這張色澤好誘人、氣氛超熱鬧，讓人看了忍不住嘴角上揚！\n把全家人聚在一起的快樂瞬間拍得超有臨場感～',
+        '暖色調把現場的幸福氛圍襯托得剛剛好，越看越喜歡！\n發到家族群組絕對立刻被大家瘋狂按讚，這張必存！'
+      ];
+      const dynamicCandidBank = [
         '這張抓拍的時機剛剛好，畫面自然又有故事感！\n把當下最生動的旅遊瞬間完美定格，完全不用修圖就超好看！',
         '這張角度取景超特別，把現場熱鬧又悠閒的氣氛都拍進去了！\n連背景的小角落都很有日本街頭味道，超有臨場感～',
-        '主角一眼就很突出，表情跟動作都超自然不造作！\n發到家族群組絕對立刻被大家瘋狂按讚，這張必存！',
-        '色彩飽滿又不會太誇張，隨手一拍就像日本旅遊雜誌的內頁！\n當作這趟傅游之家旅行的紀念明信片真的超級適合～',
-        '畫面乾淨又耐看，越看越有日本自由行的隨興浪漫！\n光影層次剛剛好，把那一刻的美好回憶原汁原味留住了！',
-        '遠近景深感很棒，連遠處的細節和線條都拍得一清二楚！\n整體氛圍感直接拉滿，讓人看了好想再多待幾天啊～',
-        '這張視野超開闊，站在一起的畫面讓人覺得好安心又快樂！\n柔和舒服的日系清新感，是相簿裡最耐看的寶藏照片之一！',
-        '把日本獨有的街景與旅遊氣息捕捉得維妙維肖！\n構圖大方俐落，一眼就能看出大家玩得有多開心～',
-        '這張的亮度跟色溫討喜到不行，整張照片都在發光！\n細節跟神韻都抓得很到位，絕對值得收進這次的精華相簿！',
-        '很有電影劇照的氛圍感，感覺下一秒就會發生有趣的小插曲！\n自然流露的快樂最動人，這張紀錄下了最真實的旅行節奏！'
+        '主角一眼就很突出，神韻跟動作都超自然不造作！\n自然流露的快樂最動人，這張紀錄下了最真實的旅行節奏！',
+        '視野超開闊、構圖大方俐落，一眼就能看出大家玩得有多開心！\n柔和舒服的日系清新感，是相簿裡最耐看的寶藏照片之一！'
       ];
 
-      // 依序不放回挑選，確保同組內每張照片獲得截然不同的評語
-      const usedIndices = new Set();
+      const usedTexts = new Set();
       return photosWithMetrics.map((item, idx) => {
-        let pick = (Math.abs(item.seed || 0) + idx * 5) % commentBank.length;
+        const pool = item.tone === 'cool'
+          ? [...coolSnowBank, ...dynamicCandidBank]
+          : item.tone === 'warm'
+            ? [...warmFoodIndoorBank, ...dynamicCandidBank]
+            : [...dynamicCandidBank, ...coolSnowBank, ...warmFoodIndoorBank];
+
+        let pickIdx = (Math.abs(item.seed || 0) + idx * 3) % pool.length;
         let guard = 0;
-        while (usedIndices.has(pick) && guard < commentBank.length) {
-          pick = (pick + 1) % commentBank.length;
+        while (usedTexts.has(pool[pickIdx]) && guard < pool.length) {
+          pickIdx = (pickIdx + 1) % pool.length;
           guard++;
         }
-        usedIndices.add(pick);
+        const chosenText = pool[pickIdx];
+        usedTexts.add(chosenText);
+
         return {
           score: item.score,
-          reason: commentBank[pick]
+          reason: chosenText
         };
       });
     }
@@ -3127,11 +3138,10 @@
         while (photoUploadQueue.length > 0) {
           const task = photoUploadQueue.shift();
           const { record, payload } = task;
-          record.uploadStatusText = '上傳中...';
-          renderDayContent(currentDayIndex);
+          if (deletedPhotoIds.has(record.id)) continue;
 
           const controller = new AbortController();
-          const timeoutId = setTimeout(() => controller.abort(), 6500);
+          const timeoutId = setTimeout(() => controller.abort(), 5000);
           try {
             await fetch(CLOUD_SYNC_URL, {
               method: 'POST',
@@ -3141,8 +3151,7 @@
               body: JSON.stringify(payload)
             });
             clearTimeout(timeoutId);
-            // 留一小段緩衝讓 Apps Script 完成雲端 JSON 寫入後，再送下一張
-            await new Promise((r) => setTimeout(r, 450));
+            await new Promise((r) => setTimeout(r, 180));
           } catch (e) {
             clearTimeout(timeoutId);
           }
@@ -3154,7 +3163,7 @@
         }
       } finally {
         isUploadingPhotoQueue = false;
-        setTimeout(() => pullStateFromCloud(), 1000);
+        setTimeout(() => pullStateFromCloud(), 1500);
       }
     }
 
@@ -3178,28 +3187,19 @@
             const processed = await processAndAnalyzeImageFile(file);
             const photoId = `photo_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 7)}`;
             const createdAt = Date.now() + i;
+            // 剛上傳時保持尚未評比狀態，直到使用者主動按下「照片評比」才生成分數與點評
             const record = {
               id: photoId,
               eventKey,
               dataUrl: processed.dataUrl,
-              aiScore: processed.aiScore,
-              aiReason: processed.aiReason,
+              aiScore: null,
+              aiReason: '',
               isEvaluated: false,
               createdAt,
-              isUploading: Boolean(CLOUD_SYNC_URL),
-              uploadStatusText: CLOUD_SYNC_URL ? '排隊同步中' : ''
+              isUploading: Boolean(CLOUD_SYNC_URL)
             };
             eventPhotosMap[eventKey].push(record);
             await savePhotoRecordToDB(record);
-
-            // 若原本已有冠軍獎章且新增了照片，自動計算最高分冠軍
-            let nextWinnerId = eventAiWinners[eventKey] || null;
-            if (nextWinnerId && eventPhotosMap[eventKey].length > 0) {
-              const best = [...eventPhotosMap[eventKey]].sort((a, b) => b.aiScore - a.aiScore)[0];
-              nextWinnerId = best.id;
-              eventAiWinners[eventKey] = nextWinnerId;
-              localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
-            }
 
             renderDayContent(currentDayIndex);
 
@@ -3215,10 +3215,10 @@
                   fileName: `Day${dayNum}_Ev${evIdx + 1}_${photoId}.jpg`,
                   mimeType: 'image/jpeg',
                   base64: base64Data,
-                  aiScore: processed.aiScore,
-                  aiReason: processed.aiReason,
+                  aiScore: null,
+                  aiReason: '',
                   createdAt,
-                  winnerId: nextWinnerId
+                  winnerId: eventAiWinners[eventKey] || null
                 }
               });
               processPhotoUploadQueue();
@@ -3289,13 +3289,13 @@
           p.evaluatedAt = nowTs;
         }
 
-        // 雙重保證：同組內任何兩張照片的分數與評語絕對不重複
+        // 雙重保證：同組內任何兩張照片的分數與評語絕對不重複，且拉開合理分數差距
         const usedReasons = new Set();
         const usedScores = new Set();
         for (let idx = 0; idx < photos.length; idx++) {
           const p = photos[idx];
           while (usedScores.has(p.aiScore)) {
-            p.aiScore = Number(Math.max(80.5, p.aiScore - 0.7).toFixed(1));
+            p.aiScore = Number(Math.max(80.2, p.aiScore - 1.3).toFixed(1));
           }
           usedScores.add(p.aiScore);
 
@@ -3919,13 +3919,7 @@
               ctx.drawImage(img, 0, 0, w, h);
 
               const dataUrl = canvas.toDataURL('image/jpeg', 0.76);
-              const evalRes = evaluatePhotoAesthetics(ctx, w, h, 0);
-              const uniqueInit = buildUniqueOralComments([evalRes])[0];
-              resolve({
-                dataUrl,
-                aiScore: uniqueInit.score,
-                aiReason: uniqueInit.reason
-              });
+              resolve({ dataUrl });
             } catch (err) {
               reject(err);
             }
@@ -3977,12 +3971,21 @@
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = eventPhotosMap[eventKey] || [];
       const target = photos.find((p) => p.id === photoId);
+
+      // 立即加入已刪除名單並更新時間戳，防止 10 秒輪詢將雲端尚未同步刪除的舊紀錄重新拉回復活
+      deletedPhotoIds.add(photoId);
+      lastPhotoDeleteTime = Date.now();
+      localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds).slice(-200)));
+
+      // 若該照片還在背景上傳佇列中，直接從佇列移除
+      photoUploadQueue = photoUploadQueue.filter((task) => task.record?.id !== photoId);
+
       eventPhotosMap[eventKey] = photos.filter((p) => p.id !== photoId);
 
       if (eventAiWinners[eventKey] === photoId) {
-        const remaining = eventPhotosMap[eventKey];
-        if (remaining.length > 0) {
-          const best = [...remaining].sort((a, b) => b.aiScore - a.aiScore)[0];
+        const remainingEvaluated = eventPhotosMap[eventKey].filter((p) => p.isEvaluated && typeof p.aiScore === 'number');
+        if (remainingEvaluated.length > 0) {
+          const best = [...remainingEvaluated].sort((a, b) => b.aiScore - a.aiScore)[0];
           eventAiWinners[eventKey] = best.id;
         } else {
           delete eventAiWinners[eventKey];
@@ -3994,7 +3997,7 @@
       closePhotoLightbox();
       renderDayContent(currentDayIndex);
 
-      if (CLOUD_SYNC_URL && target) {
+      if (CLOUD_SYNC_URL) {
         try {
           await fetch(CLOUD_SYNC_URL, {
             method: 'POST',
@@ -4003,13 +4006,14 @@
             body: JSON.stringify({
               action: 'deletePhoto',
               photoId,
-              fileId: target.fileId || '',
+              fileId: target?.fileId || '',
               eventKey,
               winnerId: eventAiWinners[eventKey] || null
             })
           });
         } catch (e) {}
       }
+      scheduleCloudPush(true);
     }
 
     function renderPhotoLightboxContent() {
@@ -4024,16 +4028,15 @@
       }
 
       const winnerPhotoId = eventAiWinners[eventKey] || null;
-      const isWinner = winnerPhotoId && photo.id === winnerPhotoId;
-      const hasBeenEvaluated = Boolean(winnerPhotoId || photo.isEvaluated);
-
+      const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
+      const hasBeenEvaluated = Boolean(photo.isEvaluated && typeof photo.aiScore === 'number' && photo.aiReason);
       const imgEl = document.getElementById('lightbox-img');
       const badgeArea = document.getElementById('lightbox-badge-area');
       const counterEl = document.getElementById('lightbox-counter');
-      const detailEl = document.getElementById('lightbox-score-detail');
-      const deleteBtn = document.getElementById('lightbox-delete-btn');
       const prevBtn = document.getElementById('lightbox-prev-btn');
       const nextBtn = document.getElementById('lightbox-next-btn');
+      const detailEl = document.getElementById('lightbox-score-detail');
+      const deleteBtn = document.getElementById('lightbox-delete-btn');
 
       if (imgEl) {
         imgEl.onerror = () => {
@@ -4357,43 +4360,50 @@
       loadChoiceCategoryPlaces(catKey);
     }
 
+    function buildPlaceGoogleMapsUrl(place) {
+      if (typeof place.lat === 'number' && typeof place.lng === 'number' && place.name) {
+        return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.name + ' ' + place.lat + ',' + place.lng)}`;
+      }
+      return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.mapQuery || place.name)}`;
+    }
+
     function renderChoicePlacesList() {
       const listEl = document.getElementById('choice-places-list');
       if (!listEl) return;
 
       const items = choiceState.currentItems.length > 0
         ? choiceState.currentItems
-        : (choiceCategoryMeta[choiceState.currentCategory]?.fallbackPlaces || []);
+        : choiceCategoryMeta[choiceState.currentCategory].fallbackPlaces;
       choiceState.currentItems = items;
 
-      listEl.innerHTML = items.map((item, idx) => {
+      listEl.innerHTML = items.map((place, idx) => {
         const isWinner = idx === choiceState.selectedIndex;
-        const mapUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(item.mapQuery || item.name)}`;
+        const mapUrl = buildPlaceGoogleMapsUrl(place);
         return `
-          <a href="${mapUrl}" target="_blank" rel="noopener noreferrer"
-            class="block rounded-xl p-3 border transition active:scale-[0.99] ${
+          <a href="${mapUrl}" target="_blank" rel="noopener noreferrer" id="choice-item-${idx}"
+            class="flex items-center justify-between gap-3 p-3 rounded-xl border transition-all duration-200 ${
               isWinner
-                ? 'bg-terracottaLight/70 border-terracotta shadow-sm ring-2 ring-terracotta/25'
+                ? 'bg-terracottaLight/90 border-terracotta shadow-sm scale-[1.01]'
                 : 'bg-paper hover:bg-paperDark/70 border-[#EAE0D3]'
             }">
-            <div class="flex items-center justify-between gap-2.5">
-              <div class="flex items-center gap-2.5 min-w-0">
-                <span class="w-7 h-7 rounded-xl font-bold text-xs flex items-center justify-center flex-shrink-0 ${
-                  isWinner ? 'bg-terracotta text-white' : 'bg-terracottaLight text-terracotta'
-                }">
-                  ${isWinner ? '<i class="fa-solid fa-crown"></i>' : idx + 1}
-                </span>
-                <div class="min-w-0">
-                  <div class="font-bold text-sm text-ink truncate">${escapeHtml(item.name)}</div>
-                  <div class="text-xs text-inkLight truncate">${escapeHtml(item.sub || '')}</div>
-                </div>
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
+                isWinner ? 'bg-terracotta text-white' : 'bg-paperDark text-inkLight'
+              }">
+                ${isWinner ? '<i class="fa-solid fa-crown text-[10px]"></i>' : idx + 1}
+              </span>
+              <div class="min-w-0">
+                <div class="font-bold text-sm text-ink truncate">${escapeHtml(place.name)}</div>
+                <div class="text-xs text-inkLight truncate mt-0.5">${escapeHtml(place.sub || '')}</div>
               </div>
-              <div class="flex items-center gap-1.5 flex-shrink-0">
-                <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full whitespace-nowrap">
-                  ${escapeHtml(item.distText || '附近')}
-                </span>
-                <i class="fa-solid fa-chevron-right text-[10px] text-inkLight"></i>
-              </div>
+            </div>
+            <div class="flex items-center gap-1.5 flex-shrink-0">
+              <span class="text-[11px] font-bold px-2 py-0.5 rounded-full ${
+                isWinner ? 'bg-white text-terracotta' : 'bg-paperDark text-inkLight'
+              }">
+                ${escapeHtml(place.distText || '附近')}
+              </span>
+              <i class="fa-solid fa-location-dot text-terracotta text-xs"></i>
             </div>
           </a>
         `;
@@ -4414,114 +4424,166 @@
       const diceSvg = document.getElementById('choice-dice-svg');
       const rollBtn = document.getElementById('choice-roll-btn');
       if (diceSvg) diceSvg.classList.add('dice-rolling');
-      if (rollBtn) rollBtn.textContent = '擲骰中...';
+      if (rollBtn) {
+        rollBtn.disabled = true;
+        rollBtn.textContent = '擲骰中...';
+      }
 
       let ticks = 0;
-      const maxTicks = 10;
+      const maxTicks = 12;
       const interval = setInterval(() => {
-        ticks += 1;
-        choiceState.selectedIndex = Math.floor(Math.random() * items.length);
+        const tempIdx = ticks % items.length;
+        choiceState.selectedIndex = tempIdx;
         renderChoicePlacesList();
+        ticks++;
 
         if (ticks >= maxTicks) {
           clearInterval(interval);
           const finalIdx = Math.floor(Math.random() * items.length);
           choiceState.selectedIndex = finalIdx;
           choiceState.isRolling = false;
-          if (diceSvg) diceSvg.classList.remove('dice-rolling');
-          if (rollBtn) rollBtn.textContent = '再抽一次';
-          renderChoicePlacesList();
 
-          const winner = items[finalIdx];
+          if (diceSvg) diceSvg.classList.remove('dice-rolling');
+          if (rollBtn) {
+            rollBtn.disabled = false;
+            rollBtn.textContent = '再擲一次';
+          }
+
+          renderChoicePlacesList();
+          const chosen = items[finalIdx];
           const banner = document.getElementById('choice-winner-banner');
           const nameEl = document.getElementById('choice-winner-name');
           const subEl = document.getElementById('choice-winner-sub');
           const mapEl = document.getElementById('choice-winner-map');
-          if (banner && winner) {
-            if (nameEl) nameEl.textContent = winner.name;
-            if (subEl) subEl.textContent = `${winner.distText || ''} • ${winner.sub || ''}`;
-            if (mapEl) {
-              mapEl.href = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(winner.mapQuery || winner.name)}`;
-            }
+          if (banner && chosen) {
+            nameEl.textContent = chosen.name;
+            subEl.textContent = `${chosen.sub} • ${chosen.distText}`;
+            mapEl.href = buildPlaceGoogleMapsUrl(chosen);
             banner.classList.remove('hidden');
           }
         }
-      }, 75);
+      }, 95);
     }
 
-    // ==================== 無聊救星：5 大分類遊戲庫＋多人連線房間＋互動遊玩舞台 ====================
-    const boredCatalog = {
+    // ==================== 無聊救星：車程連線小遊戲與同房同步大廳 ====================
+    const boredState = {
+      currentCategory: 'multi',
+      roomCode: localStorage.getItem('jp2027_bored_room_code') || '',
+      nickname: localStorage.getItem('jp2027_bored_nickname') || '',
+      playerId: localStorage.getItem('jp2027_bored_player_id') || ('p_' + Math.random().toString(36).slice(2, 9)),
+      roomPlayers: [],
+      roomScores: {},
+      activeGameId: null,
+      activeTimers: [],
+      syncInterval: null
+    };
+    localStorage.setItem('jp2027_bored_player_id', boredState.playerId);
+
+    const boredGamesCatalog = {
       multi: [
-        { id: 'draw_guess', title: '靈魂畫手：你畫我猜', sub: '輪流畫出日本旅遊關鍵字 • 全家爆笑搶答', players: '2-8 人' },
-        { id: 'undercover', title: '誰是臥底・家族推理局', sub: '每人拿到相似詞彙 • 輪流描述揪出臥底', players: '3-8 人' },
-        { id: 'ski_race', title: '斑尾粉雪・極速滑雪大對決', sub: '同場閃避雪樹與雪球 • 看誰最先衝下山腳', players: '2-6 人' },
-        { id: 'snake_battle', title: '貪食蛇・新幹線搶食大作戰', sub: '同場連線吃拉麵與壽司 • 圍堵對手誰能稱王', players: '2-6 人' },
-        { id: 'pacman_maze', title: '小精靈・新宿迷宮追逐戰', sub: '多人組隊吃光金幣豆豆 • 躲避雪怪反擊抓人', players: '2-4 人' }
+        {
+          id: 'bomb_pass',
+          title: '新幹線定時炸彈傳傳樂',
+          desc: '全車輪流點按拆彈，倒數歸零前傳給下一位！',
+          badge: '2~8人同樂',
+          icon: 'fa-bomb',
+          color: 'bg-terracottaLight text-terracotta'
+        },
+        {
+          id: 'quick_draw',
+          title: '靈魂畫手：你畫我猜',
+          desc: '輪流抽出日本旅遊題庫畫圖，同房一起猜！',
+          badge: '家族互動',
+          icon: 'fa-palette',
+          color: 'bg-skySlateLight text-skySlate'
+        }
       ],
       battle: [
-        { id: 'ski_race', title: '斑尾粉雪・極速滑雪大對決', sub: '左右閃避松樹障礙 • 挑戰最高滑雪里程', players: '1-6 人' },
-        { id: 'snowball_duel', title: '野澤雪球大亂鬥', sub: '看準雪怪冒出瞬間點擊丟雪球 • 連擊加倍', players: '1-6 人' },
-        { id: 'shinkansen_tap', title: '新幹線手速衝刺賽', sub: '10 秒狂點加速推進 • 誰能最快抵達長野站', players: '1-8 人' },
-        { id: 'ramen_catch', title: '一蘭拉麵接接樂', sub: '左右移動接住叉燒與溏心蛋 • 閃開辣椒炸彈', players: '1-4 人' },
-        { id: 'rps_king', title: '居酒屋猜拳王爭霸', sub: '三戰兩勝心理博弈 • 輸家負責買下一輪飲料', players: '2-8 人' }
+        {
+          id: 'snowball_clash',
+          title: '斑尾高原雪球連擊戰',
+          desc: '10 秒狂點丟雪球，比拼誰是家族雪地神射手！',
+          badge: '10秒競速',
+          icon: 'fa-snowflake',
+          color: 'bg-skySlateLight text-skySlate'
+        },
+        {
+          id: 'reflex_duel',
+          title: '居合道！武士拔刀對決',
+          desc: '看到「拔刀！」訊號瞬間點擊，測試反應神經！',
+          badge: '反應對決',
+          icon: 'fa-bolt',
+          color: 'bg-mustardLight text-mustard'
+        }
       ],
       match: [
-        { id: 'jp_memory', title: '日本名物翻牌記憶配對', sub: '富士山、壽司、達摩與招財貓 • 考驗瞬間記憶', players: '1-4 人' },
-        { id: 'sushi_match', title: '迴轉壽司連連看', sub: '找出相同口味壽司盤消除 • 限時清空餐桌', players: '1-4 人' },
-        { id: 'emoji_quiz', title: '看 Emoji 猜日本地名', sub: '🗻🚄🍜 從表情符號組合猜出東京與長野景點', players: '1-8 人' },
-        { id: 'kana_pair', title: '旅遊日語單字連連看', sub: '把「謝謝、好吃、買單」與正確日文配對成功', players: '1-4 人' },
-        { id: 'flags_color', title: '神社御守色彩配對', sub: '記住開運御守的顏色順序 • 挑戰最高記憶關卡', players: '1-4 人' }
+        {
+          id: 'japan_memory',
+          title: '日本美食符號翻牌配對',
+          desc: '記住壽司、富士山與溫泉位置，用最少步數配對！',
+          badge: '記憶挑戰',
+          icon: 'fa-clone',
+          color: 'bg-sageLight text-sage'
+        },
+        {
+          id: 'sushi_sort',
+          title: '迴轉壽司同色疊疊樂',
+          desc: '快速點擊配對相同壽司盤，累積連擊高分！',
+          badge: '眼明手快',
+          icon: 'fa-utensils',
+          color: 'bg-terracottaLight text-terracotta'
+        }
       ],
       puzzle: [
-        { id: 'fuji_slide', title: '富士山 3×3 華容道拼圖', sub: '滑動方塊拼出完整白頭富士山與新幹線美景', players: '1-4 人' },
-        { id: 'sudoku_mini', title: '新幹線 4×4 迷你數獨', sub: '每行每列填入 1～4 不重複 • 搭車動腦剛剛好', players: '1-4 人' },
-        { id: 'bento_pack', title: '駅弁鐵路便當方塊收納', sub: '把玉子燒、炸蝦與飯糰完美塞進便當盒裡', players: '1-4 人' },
-        { id: 'train_route', title: 'JR 山手線接軌謎題', sub: '旋轉鐵軌方塊讓新幹線順利從上野開往長野', players: '1-4 人' },
-        { id: 'math_24', title: '車票號碼湊 24 點', sub: '用四個數字加減乘除算出 24 • 全家腦力激盪', players: '1-8 人' }
+        {
+          id: 'sliding_15',
+          title: '富士山數字華容道',
+          desc: '滑動方塊將 1～8 依序排好，挑戰最短步數！',
+          badge: '經典益智',
+          icon: 'fa-table-cells',
+          color: 'bg-skySlateLight text-skySlate'
+        },
+        {
+          id: 'math_sprint',
+          title: '日幣心算找零王',
+          desc: '買拉麵付 ¥1000 該找多少？訓練結帳神速心算！',
+          badge: '旅遊實用',
+          icon: 'fa-yen-sign',
+          color: 'bg-mustardLight text-mustard'
+        }
       ],
       chill: [
-        { id: 'omikuji', title: '淺草寺・今日旅遊運勢籤筒', sub: '搖一搖數位籤筒 • 抽出專屬今日開運小語', players: '1-8 人' },
-        { id: 'bubble_wrap', title: '無限捏捏氣泡紙・新幹線紓壓', sub: '清脆啵啵聲無限按壓 • 搭車放空最佳良伴', players: '1 人' },
-        { id: 'wooden_fish', title: '電子木魚・旅途平安功德 +1', sub: '輕敲積攢旅途好天氣與雪場大晴天好運氣', players: '1-8 人' },
-        { id: 'daruma_drop', title: '達摩不倒翁・穩穩敲木塊', sub: '看準時機敲掉下層木塊 • 保持達摩不倒下', players: '1-4 人' },
-        { id: 'truth_dare', title: '今晚民宿・真心話大冒險轉盤', sub: '斑尾與河口湖夜晚同樂 • 溫馨爆笑家庭問答', players: '2-8 人' }
+        {
+          id: 'bubble_wrap',
+          title: '無限捏泡泡紙療癒機',
+          desc: '車程發呆必備！清脆啵啵手感，隨時一鍵重置！',
+          badge: '極度舒壓',
+          icon: 'fa-braille',
+          color: 'bg-sageLight text-sage'
+        },
+        {
+          id: 'omikuji_draw',
+          title: '淺草寺電子御神籤',
+          desc: '搖一搖抽出今日旅遊運勢與幸運小物！',
+          badge: '每日占卜',
+          icon: 'fa-scroll',
+          color: 'bg-terracottaLight text-terracotta'
+        }
       ]
     };
 
-    const boredState = {
-      category: 'multi',
-      roomCode: localStorage.getItem('jp2027_bored_room') || '',
-      nickname: localStorage.getItem('jp2027_bored_nick') || '',
-      playerId: localStorage.getItem('jp2027_bored_pid') || ('p_' + Math.random().toString(36).slice(2, 8)),
-      players: [],
-      scores: {},
-      activeGameId: null,
-      gameLoopTimer: null,
-      syncTimer: null
-    };
-    localStorage.setItem('jp2027_bored_pid', boredState.playerId);
-
     function initBoredGames() {
+      renderBoredRoomBanner();
       renderBoredGamesList();
-      updateBoredRoomUI();
-      if (boredState.roomCode) {
-        syncBoredRoomHeartbeat();
-      }
-      boredState.syncTimer = setInterval(() => {
-        const boredSec = document.getElementById('tab-bored');
-        if (boredState.roomCode && boredSec && !boredSec.classList.contains('hidden')) {
-          syncBoredRoomHeartbeat();
-        }
-      }, 4500);
     }
 
     function selectBoredCategory(catKey) {
-      if (!boredCatalog[catKey]) return;
-      boredState.category = catKey;
+      if (!boredGamesCatalog[catKey]) return;
+      boredState.currentCategory = catKey;
 
       document.querySelectorAll('.bored-cat-btn').forEach((btn) => {
-        const active = btn.dataset.bcat === catKey;
-        if (active) {
+        const isSelected = btn.dataset.bcat === catKey;
+        if (isSelected) {
           btn.classList.add('bg-terracotta', 'text-white', 'font-bold', 'shadow-xs');
           btn.classList.remove('bg-paperDark', 'text-inkLight', 'font-semibold', 'border', 'border-[#DFD5C7]');
         } else {
@@ -4536,26 +4598,34 @@
     function renderBoredGamesList() {
       const listEl = document.getElementById('bored-games-list');
       if (!listEl) return;
+      const games = boredGamesCatalog[boredState.currentCategory] || [];
 
-      const games = boredCatalog[boredState.category] || boredCatalog.multi;
-      listEl.innerHTML = games.map((g, idx) => `
-        <button type="button" onclick="launchBoredGame('${g.id}')"
-          class="w-full text-left bg-paper hover:bg-paperDark/80 rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between gap-2.5 transition active:scale-[0.99] cursor-pointer">
-          <div class="flex items-center gap-2.5 min-w-0">
-            <span class="w-8 h-8 rounded-xl bg-skySlateLight text-skySlate font-bold text-sm flex items-center justify-center flex-shrink-0">
-              ${idx + 1}
-            </span>
-            <div class="min-w-0">
-              <div class="font-bold text-sm text-ink truncate">${escapeHtml(g.title)}</div>
-              <div class="text-xs text-inkLight truncate">${escapeHtml(g.sub)}</div>
+      listEl.innerHTML = games.map((g) => {
+        const highScore = boredState.roomScores[g.id];
+        return `
+          <div onclick="launchBoredGame('${g.id}')"
+            class="flex items-center justify-between gap-3 p-3.5 rounded-xl bg-paper hover:bg-paperDark/80 border border-[#EAE0D3] cursor-pointer transition active:scale-[0.99]">
+            <div class="flex items-center gap-3 min-w-0">
+              <span class="w-10 h-10 rounded-xl ${g.color} flex items-center justify-center text-base flex-shrink-0">
+                <i class="fa-solid ${g.icon}"></i>
+              </span>
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="font-bold text-sm text-ink truncate">${escapeHtml(g.title)}</span>
+                  <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-white text-inkLight border border-[#E5DCD0] flex-shrink-0">
+                    ${escapeHtml(g.badge)}
+                  </span>
+                </div>
+                <p class="text-xs text-inkLight truncate mt-0.5">${escapeHtml(g.desc)}</p>
+                ${highScore ? `<div class="text-[11px] font-bold text-sage mt-0.5">同房紀錄：${escapeHtml(highScore.holder)} (${highScore.score})</div>` : ''}
+              </div>
             </div>
+            <span class="flex-shrink-0 bg-terracotta text-white text-xs font-bold px-3 py-1.5 rounded-xl shadow-xs">
+              開玩
+            </span>
           </div>
-          <div class="flex items-center gap-1.5 flex-shrink-0">
-            <span class="text-[11px] font-bold text-sage bg-sageLight px-2 py-0.5 rounded-full whitespace-nowrap">${escapeHtml(g.players)}</span>
-            <i class="fa-solid fa-play text-[10px] text-skySlate"></i>
-          </div>
-        </button>
-      `).join('');
+        `;
+      }).join('');
     }
 
     function openBoredRoomModal() {
@@ -4578,65 +4648,63 @@
       }
     }
 
-    function showBoredRoomError(text) {
+    function showBoredRoomMsg(text) {
       const msgEl = document.getElementById('bored-room-msg');
-      if (msgEl) {
-        msgEl.textContent = text;
-        msgEl.classList.remove('hidden');
-      }
+      if (!msgEl) return;
+      msgEl.textContent = text;
+      msgEl.classList.remove('hidden');
     }
 
-    async function createBoredRoom() {
-      const nick = (document.getElementById('bored-nickname-input')?.value || '').trim() || '旅人' + Math.floor(10 + Math.random() * 89);
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-      let code = '';
-      for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
-
+    function createBoredRoom() {
+      const nick = (document.getElementById('bored-nickname-input')?.value || '').trim() || '旅人成員';
+      const code = String(Math.floor(1000 + Math.random() * 9000));
       boredState.nickname = nick;
       boredState.roomCode = code;
-      boredState.players = [{ id: boredState.playerId, name: nick, score: 0, updatedAt: Date.now() }];
-      localStorage.setItem('jp2027_bored_nick', nick);
-      localStorage.setItem('jp2027_bored_room', code);
+      boredState.roomPlayers = [{ id: boredState.playerId, name: nick, updatedAt: Date.now() }];
+      localStorage.setItem('jp2027_bored_nickname', nick);
+      localStorage.setItem('jp2027_bored_room_code', code);
 
       closeBoredRoomModal();
-      updateBoredRoomUI();
-      await syncBoredRoomHeartbeat(0);
+      renderBoredRoomBanner();
+      syncBoredRoomHeartbeat(true);
     }
 
-    async function joinBoredRoom() {
-      const nick = (document.getElementById('bored-nickname-input')?.value || '').trim() || '旅人' + Math.floor(10 + Math.random() * 89);
+    function joinBoredRoom() {
+      const nick = (document.getElementById('bored-nickname-input')?.value || '').trim() || '旅人成員';
       const code = (document.getElementById('bored-join-code-input')?.value || '').trim().toUpperCase();
-      if (code.length !== 4) {
-        showBoredRoomError('請輸入 4 碼英文或數字房號！');
+      if (!code || code.length < 4) {
+        showBoredRoomMsg('請輸入 4 碼房間號碼！');
         return;
       }
-
       boredState.nickname = nick;
       boredState.roomCode = code;
-      boredState.players = [{ id: boredState.playerId, name: nick, score: 0, updatedAt: Date.now() }];
-      localStorage.setItem('jp2027_bored_nick', nick);
-      localStorage.setItem('jp2027_bored_room', code);
+      boredState.roomPlayers = [{ id: boredState.playerId, name: nick, updatedAt: Date.now() }];
+      localStorage.setItem('jp2027_bored_nickname', nick);
+      localStorage.setItem('jp2027_bored_room_code', code);
 
       closeBoredRoomModal();
-      updateBoredRoomUI();
-      await syncBoredRoomHeartbeat(0);
+      renderBoredRoomBanner();
+      syncBoredRoomHeartbeat(true);
     }
 
     function leaveBoredRoom() {
       boredState.roomCode = '';
-      boredState.players = [];
-      localStorage.removeItem('jp2027_bored_room');
-      updateBoredRoomUI();
+      boredState.roomPlayers = [];
+      boredState.roomScores = {};
+      localStorage.removeItem('jp2027_bored_room_code');
+      clearInterval(boredState.syncInterval);
+      renderBoredRoomBanner();
+      renderBoredGamesList();
     }
 
     function copyBoredRoomCode() {
       if (!boredState.roomCode) return;
-      const temp = document.createElement('input');
-      temp.value = boredState.roomCode;
-      document.body.appendChild(temp);
-      temp.select();
-      try { document.execCommand('copy'); } catch (e) {}
-      document.body.removeChild(temp);
+      const tempInput = document.createElement('input');
+      tempInput.value = boredState.roomCode;
+      document.body.appendChild(tempInput);
+      tempInput.select();
+      document.execCommand('copy');
+      document.body.removeChild(tempInput);
 
       const subEl = document.getElementById('bored-room-subtitle');
       if (subEl) {
@@ -4646,133 +4714,86 @@
       }
     }
 
-    function updateBoredRoomUI() {
-      const bar = document.getElementById('bored-active-room-bar');
+    function renderBoredRoomBanner() {
+      const activeBar = document.getElementById('bored-active-room-bar');
       const codeEl = document.getElementById('bored-room-code-display');
       const countEl = document.getElementById('bored-player-count');
-      const listEl = document.getElementById('bored-room-players-list');
-      const btnEl = document.getElementById('bored-room-action-btn');
+      const playersEl = document.getElementById('bored-room-players-list');
+      const actionBtn = document.getElementById('bored-room-action-btn');
 
       if (!boredState.roomCode) {
-        if (bar) bar.classList.add('hidden');
-        if (btnEl) btnEl.textContent = '開房間';
+        if (activeBar) activeBar.classList.add('hidden');
+        if (actionBtn) actionBtn.textContent = '開房間';
         return;
       }
 
-      if (bar) bar.classList.remove('hidden');
-      if (btnEl) btnEl.textContent = '換房間';
+      if (activeBar) activeBar.classList.remove('hidden');
+      if (actionBtn) actionBtn.textContent = '換房間';
       if (codeEl) codeEl.textContent = boredState.roomCode;
 
-      const players = boredState.players.length > 0
-        ? boredState.players
-        : [{ id: boredState.playerId, name: boredState.nickname || '我', score: 0 }];
-
-      if (countEl) countEl.textContent = `${players.length} 人在線`;
-      if (listEl) {
-        listEl.textContent = '玩家：' + players.map((p) => `${p.name}${p.score ? `(${p.score}分)` : ''}`).join('、');
+      const list = boredState.roomPlayers.length > 0
+        ? boredState.roomPlayers
+        : [{ id: boredState.playerId, name: boredState.nickname || '我' }];
+      if (countEl) countEl.textContent = `${list.length} 人在線`;
+      if (playersEl) {
+        playersEl.textContent = '成員：' + list.map((p) => p.name).join('、');
       }
     }
 
-    async function syncBoredRoomHeartbeat(scoreDelta = 0) {
+    async function syncBoredRoomHeartbeat(pushSelf = false, scorePayload = null) {
       if (!boredState.roomCode || !CLOUD_SYNC_URL) return;
-      const me = boredState.players.find((p) => p.id === boredState.playerId);
-      const nextScore = (me ? me.score : 0) + scoreDelta;
-
-      if (me) {
-        me.score = nextScore;
-        me.updatedAt = Date.now();
-      } else {
-        boredState.players.push({
-          id: boredState.playerId,
-          name: boredState.nickname || '玩家',
-          score: nextScore,
-          updatedAt: Date.now()
-        });
-      }
-      updateBoredRoomUI();
-
       try {
-        await fetch(CLOUD_SYNC_URL, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-          body: JSON.stringify({
-            action: 'boredRoomSync',
-            roomCode: boredState.roomCode,
-            playerId: boredState.playerId,
-            nickname: boredState.nickname || '玩家',
-            score: nextScore,
-            gameId: boredState.activeGameId || '',
-            updatedAt: Date.now()
-          })
-        });
-      } catch (e) {}
-
-      try {
-        const res = await fetch(`${CLOUD_SYNC_URL}?room=${encodeURIComponent(boredState.roomCode)}&t=${Date.now()}`, {
-          method: 'GET',
+        if (pushSelf || scorePayload) {
+          await fetch(CLOUD_SYNC_URL, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'boredRoomSync',
+              roomCode: boredState.roomCode,
+              playerId: boredState.playerId,
+              nickname: boredState.nickname || '旅人成員',
+              scoreUpdate: scorePayload,
+              ts: Date.now()
+            })
+          });
+        }
+        const res = await fetch(`${CLOUD_SYNC_URL}?action=boredRoom&room=${encodeURIComponent(boredState.roomCode)}&t=${Date.now()}`, {
           cache: 'no-store'
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (data && Array.isArray(data.roomPlayers) && data.roomPlayers.length > 0) {
-          boredState.players = data.roomPlayers;
-          updateBoredRoomUI();
+        if (data && data.boredRooms && data.boredRooms[boredState.roomCode]) {
+          const roomData = data.boredRooms[boredState.roomCode];
+          if (Array.isArray(roomData.players)) {
+            boredState.roomPlayers = roomData.players;
+          }
+          if (roomData.scores && typeof roomData.scores === 'object') {
+            boredState.roomScores = roomData.scores;
+          }
+          renderBoredRoomBanner();
+          renderBoredGamesList();
         }
       } catch (e) {}
     }
 
-    function launchBoredGame(gameId) {
-      clearInterval(boredState.gameLoopTimer);
-      boredState.activeGameId = gameId;
+    function reportBoredGameScore(gameId, scoreLabel) {
+      const holder = boredState.nickname || '我';
+      boredState.roomScores[gameId] = { holder, score: scoreLabel, ts: Date.now() };
+      renderBoredGamesList();
+      syncBoredRoomHeartbeat(true, { gameId, holder, score: scoreLabel });
+    }
 
-      const allGames = Object.values(boredCatalog).flat();
-      const gameObj = allGames.find((g) => g.id === gameId) || { title: '趣味小遊戲', sub: '同房同樂中' };
-
-      const modal = document.getElementById('bored-game-stage-modal');
-      const titleEl = document.getElementById('bored-stage-title');
-      const subEl = document.getElementById('bored-stage-sub');
-      const bodyEl = document.getElementById('bored-stage-body');
-
-      if (titleEl) titleEl.textContent = gameObj.title;
-      if (subEl) {
-        subEl.textContent = boredState.roomCode
-          ? `房間 ${boredState.roomCode} 連線中 • 獲勝自動累計家族積分`
-          : '單機練習模式（點擊右上角「開房間」可與家人連線計分）';
-      }
-
-      if (modal) {
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-      }
-
-      if (!bodyEl) return;
-
-      if (gameId === 'draw_guess') {
-        renderDrawGuessGame(bodyEl);
-      } else if (gameId === 'undercover') {
-        renderUndercoverGame(bodyEl);
-      } else if (gameId === 'ski_race' || gameId === 'ramen_catch') {
-        renderSkiDodgeGame(bodyEl, gameId === 'ramen_catch');
-      } else if (gameId === 'jp_memory' || gameId === 'sushi_match') {
-        renderMemoryMatchGame(bodyEl);
-      } else if (gameId === 'fuji_slide') {
-        renderFujiSlidePuzzle(bodyEl);
-      } else if (gameId === 'omikuji') {
-        renderOmikujiGame(bodyEl);
-      } else if (gameId === 'bubble_wrap') {
-        renderBubbleWrapGame(bodyEl);
-      } else if (gameId === 'wooden_fish') {
-        renderWoodenFishGame(bodyEl);
-      } else if (gameId === 'truth_dare') {
-        renderTruthDareGame(bodyEl);
-      } else {
-        renderQuickTapBattleGame(bodyEl, gameObj.title);
-      }
+    function clearBoredTimers() {
+      boredState.activeTimers.forEach((id) => {
+        clearInterval(id);
+        clearTimeout(id);
+      });
+      boredState.activeTimers = [];
     }
 
     function closeBoredGameStage() {
-      clearInterval(boredState.gameLoopTimer);
+      clearBoredTimers();
       boredState.activeGameId = null;
       const modal = document.getElementById('bored-game-stage-modal');
       if (modal) {
@@ -4781,41 +4802,122 @@
       }
     }
 
-    // 1. 靈魂畫手：你畫我猜
-    function renderDrawGuessGame(container) {
-      const prompts = ['富士山', '新幹線', '溫泉猴子', '豚骨拉麵', '滑雪板', '招財貓', '生甜甜圈', '晴空塔', '章魚燒', '河口湖煙火'];
-      let currentWord = prompts[Math.floor(Math.random() * prompts.length)];
-      let color = '#4A3B32';
+    function launchBoredGame(gameId) {
+      clearBoredTimers();
+      boredState.activeGameId = gameId;
+
+      let foundGame = null;
+      Object.values(boredGamesCatalog).forEach((arr) => {
+        const hit = arr.find((g) => g.id === gameId);
+        if (hit) foundGame = hit;
+      });
+
+      const modal = document.getElementById('bored-game-stage-modal');
+      const titleEl = document.getElementById('bored-stage-title');
+      const subEl = document.getElementById('bored-stage-sub');
+      const bodyEl = document.getElementById('bored-stage-body');
+      if (!modal || !bodyEl) return;
+
+      if (titleEl) titleEl.textContent = foundGame ? foundGame.title : '互動小遊戲';
+      if (subEl) {
+        subEl.textContent = boredState.roomCode
+          ? `連線房號 ${boredState.roomCode} • 分數即時同步`
+          : '單機同樂模式（可點右上角開房間連線）';
+      }
+
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+
+      const builders = {
+        bomb_pass: renderBombPassGame,
+        quick_draw: renderQuickDrawGame,
+        snowball_clash: renderSnowballClashGame,
+        reflex_duel: renderReflexDuelGame,
+        japan_memory: renderJapanMemoryGame,
+        sushi_sort: renderSushiSortGame,
+        sliding_15: renderSlidingPuzzleGame,
+        math_sprint: renderMathSprintGame,
+        bubble_wrap: renderBubbleWrapGame,
+        omikuji_draw: renderOmikujiGame
+      };
+
+      const builder = builders[gameId] || renderBubbleWrapGame;
+      builder(bodyEl);
+    }
+
+    // 1. 新幹線定時炸彈傳傳樂
+    function renderBombPassGame(container) {
+      let bombTime = 8 + Math.floor(Math.random() * 10);
+      let passes = 0;
+      let exploded = false;
 
       container.innerHTML = `
-        <div class="bg-paper rounded-xl p-2.5 border border-[#EAE0D3] flex items-center justify-between gap-2">
-          <div class="text-xs text-inkLight">題目：<span id="dg-word" class="font-bold text-base text-terracotta">${currentWord}</span></div>
-          <div class="flex items-center gap-1.5">
-            <button type="button" id="dg-next-btn" class="px-2.5 py-1 rounded-lg bg-mustardLight text-[#9A630C] text-xs font-bold cursor-pointer">換一題</button>
-            <button type="button" id="dg-clear-btn" class="px-2.5 py-1 rounded-lg bg-paperDark text-ink text-xs font-bold cursor-pointer">清除畫布</button>
+        <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-4">
+          <div class="text-xs text-inkLight">每人點一下「傳給下一位」後把手機交給家人！</div>
+          <div id="bomb-visual" class="w-24 h-24 mx-auto rounded-full bg-terracottaLight text-terracotta flex items-center justify-center text-4xl shadow-inner transition-transform">
+            <i class="fa-solid fa-bomb fa-beat"></i>
           </div>
-        </div>
-        <canvas id="dg-canvas" width="360" height="240" class="w-full h-56 bg-white rounded-xl border border-[#DFD5C7] touch-none cursor-crosshair"></canvas>
-        <div class="flex items-center justify-between gap-2">
-          <div class="flex items-center gap-1.5">
-            ${['#4A3B32', '#C86D51', '#5D8299', '#6B8E78', '#D49A42'].map((c) => `
-              <button type="button" onclick="window._setDgColor('${c}')" class="w-7 h-7 rounded-full border-2 border-white shadow-xs cursor-pointer" style="background:${c}"></button>
-            `).join('')}
-          </div>
-          <button type="button" id="dg-win-btn" class="px-3.5 py-1.5 rounded-xl bg-sage text-white text-xs font-bold shadow-xs active:scale-95 transition cursor-pointer">
-            猜對了！+10 分
+          <div id="bomb-status" class="font-serif font-bold text-lg text-ink">已安全傳遞 ${passes} 次</div>
+          <button type="button" id="bomb-pass-btn"
+            class="w-full py-3 rounded-xl bg-terracotta text-white font-bold text-base shadow-sm active:scale-95 transition cursor-pointer">
+            拆彈並傳給下一位！
           </button>
         </div>
       `;
 
-      const canvas = document.getElementById('dg-canvas');
-      const ctx = canvas.getContext('2d');
-      ctx.lineWidth = 4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      window._setDgColor = (c) => { color = c; };
+      const timer = setInterval(() => {
+        if (exploded) return;
+        bombTime -= 0.2;
+        if (bombTime <= 0) {
+          exploded = true;
+          clearInterval(timer);
+          const vis = document.getElementById('bomb-visual');
+          const st = document.getElementById('bomb-status');
+          const btn = document.getElementById('bomb-pass-btn');
+          if (vis) vis.innerHTML = '<span class="text-4xl">💥</span>';
+          if (st) st.innerHTML = `<span class="text-terracotta">碰！炸彈爆炸啦！（共傳遞 ${passes} 次）</span>`;
+          if (btn) {
+            btn.textContent = '再玩一局';
+            btn.onclick = () => renderBombPassGame(container);
+          }
+          reportBoredGameScore('bomb_pass', `傳遞 ${passes} 次`);
+        }
+      }, 200);
+      boredState.activeTimers.push(timer);
 
+      document.getElementById('bomb-pass-btn').onclick = () => {
+        if (exploded) return;
+        passes++;
+        const st = document.getElementById('bomb-status');
+        if (st) st.textContent = `已安全傳遞 ${passes} 次！快交給下一位！`;
+      };
+    }
+
+    // 2. 靈魂畫手：你畫我猜
+    function renderQuickDrawGame(container) {
+      const prompts = ['富士山', '新幹線', '滑雪板', '生甜甜圈', '溫泉猴子', '招財貓', '握壽司', '東京鐵塔'];
+      let currentWord = prompts[Math.floor(Math.random() * prompts.length)];
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl p-3.5 border border-[#EAE1D5] space-y-3">
+          <div class="flex items-center justify-between bg-mustardLight/70 px-3 py-2 rounded-xl">
+            <span class="text-xs font-bold text-ink">題目：<span id="draw-prompt-word" class="text-terracotta text-base">${currentWord}</span></span>
+            <div class="flex gap-1.5">
+              <button type="button" id="draw-next-word" class="px-2.5 py-1 rounded-lg bg-white text-xs font-bold text-ink border border-[#DFD5C7] cursor-pointer">換題</button>
+              <button type="button" id="draw-clear-btn" class="px-2.5 py-1 rounded-lg bg-terracotta text-white text-xs font-bold cursor-pointer">清空</button>
+            </div>
+          </div>
+          <canvas id="quick-draw-canvas" width="320" height="240" class="w-full h-56 bg-[#FFFDF9] rounded-xl border border-[#DFD5C7] touch-none cursor-crosshair"></canvas>
+        </div>
+      `;
+
+      const canvas = document.getElementById('quick-draw-canvas');
+      const ctx = canvas.getContext('2d');
+      ctx.lineWidth = 3.5;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#4A3B32';
       let drawing = false;
+
       const getPos = (e) => {
         const rect = canvas.getBoundingClientRect();
         const clientX = e.touches ? e.touches[0].clientX : e.clientX;
@@ -4826,467 +4928,447 @@
         };
       };
 
-      const start = (e) => {
+      canvas.addEventListener('pointerdown', (e) => {
         drawing = true;
         const p = getPos(e);
         ctx.beginPath();
         ctx.moveTo(p.x, p.y);
-      };
-      const move = (e) => {
+      });
+      canvas.addEventListener('pointermove', (e) => {
         if (!drawing) return;
-        e.preventDefault();
         const p = getPos(e);
-        ctx.strokeStyle = color;
         ctx.lineTo(p.x, p.y);
         ctx.stroke();
-      };
-      const end = () => { drawing = false; };
+      });
+      window.addEventListener('pointerup', () => { drawing = false; });
 
-      canvas.addEventListener('pointerdown', start);
-      canvas.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', end);
-
-      document.getElementById('dg-clear-btn').onclick = () => ctx.clearRect(0, 0, canvas.width, canvas.height);
-      document.getElementById('dg-next-btn').onclick = () => {
-        currentWord = prompts[Math.floor(Math.random() * prompts.length)];
-        document.getElementById('dg-word').textContent = currentWord;
+      document.getElementById('draw-clear-btn').onclick = () => {
         ctx.clearRect(0, 0, canvas.width, canvas.height);
       };
-      document.getElementById('dg-win-btn').onclick = () => {
-        syncBoredRoomHeartbeat(10);
-        document.getElementById('dg-next-btn').click();
+      document.getElementById('draw-next-word').onclick = () => {
+        currentWord = prompts[Math.floor(Math.random() * prompts.length)];
+        document.getElementById('draw-prompt-word').textContent = currentWord;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
       };
     }
 
-    // 2. 誰是臥底・家族推理局
-    function renderUndercoverGame(container) {
-      const pairs = [
-        ['新幹線', '山手線'], ['豚骨拉麵', '烏龍麵'], ['富士山', '東京鐵塔'],
-        ['溫泉', '澡堂'], ['滑雪板', '雪橇'], ['生甜甜圈', '菠蘿麵包']
-      ];
-      let pair = pairs[Math.floor(Math.random() * pairs.length)];
-      let count = 4;
-      let undercoverIdx = Math.floor(Math.random() * count);
-      let currentPlayer = 0;
-      let revealed = false;
+    // 3. 斑尾高原雪球連擊戰
+    function renderSnowballClashGame(container) {
+      let score = 0;
+      let timeLeft = 10.0;
+      let started = false;
+      let finished = false;
+
+      container.innerHTML = `
+        <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-4">
+          <div class="flex justify-around bg-paper rounded-xl p-2.5">
+            <div>
+              <div class="text-[11px] text-inkLight">剩餘秒數</div>
+              <div id="snow-timer" class="text-xl font-bold text-terracotta">10.0s</div>
+            </div>
+            <div>
+              <div class="text-[11px] text-inkLight">命中雪球</div>
+              <div id="snow-score" class="text-xl font-bold text-skySlate">0</div>
+            </div>
+          </div>
+          <button type="button" id="snow-tap-btn"
+            class="w-36 h-36 mx-auto rounded-full bg-gradient-to-b from-[#7FAAC4] to-[#5D8299] text-white font-bold text-lg shadow-lg active:scale-90 transition flex flex-col items-center justify-center gap-1 cursor-pointer select-none">
+            <i class="fa-solid fa-snowflake text-3xl"></i>
+            <span>狂點丟雪球！</span>
+          </button>
+        </div>
+      `;
+
+      const tapBtn = document.getElementById('snow-tap-btn');
+      tapBtn.onclick = () => {
+        if (finished) {
+          renderSnowballClashGame(container);
+          return;
+        }
+        if (!started) {
+          started = true;
+          const timer = setInterval(() => {
+            timeLeft = Math.max(0, timeLeft - 0.1);
+            const tEl = document.getElementById('snow-timer');
+            if (tEl) tEl.textContent = `${timeLeft.toFixed(1)}s`;
+            if (timeLeft <= 0) {
+              finished = true;
+              clearInterval(timer);
+              tapBtn.innerHTML = `<span class="text-base">時間到！共 ${score} 球</span><span class="text-xs opacity-90">點此再戰</span>`;
+              reportBoredGameScore('snowball_clash', `${score} 球`);
+            }
+          }, 100);
+          boredState.activeTimers.push(timer);
+        }
+        score++;
+        const sEl = document.getElementById('snow-score');
+        if (sEl) sEl.textContent = String(score);
+      };
+    }
+
+    // 4. 居合道！武士拔刀對決
+    function renderReflexDuelGame(container) {
+      let state = 'waiting'; // waiting -> ready -> go -> done
+      let goTimestamp = 0;
+
+      container.innerHTML = `
+        <div id="duel-box" class="bg-paperDark rounded-2xl p-6 border border-[#DFD5C7] text-center space-y-4 cursor-pointer select-none min-h-[220px] flex flex-col items-center justify-center">
+          <div id="duel-icon" class="text-4xl text-inkLight"><i class="fa-solid fa-hourglass-half"></i></div>
+          <div id="duel-text" class="font-serif font-bold text-lg text-ink">準備好...看到「拔刀！」立刻點擊！</div>
+          <div id="duel-sub" class="text-xs text-inkLight">千萬別偷跑喔！</div>
+        </div>
+      `;
+
+      const box = document.getElementById('duel-box');
+      const delay = 1500 + Math.random() * 2800;
+      const t = setTimeout(() => {
+        if (state !== 'waiting') return;
+        state = 'go';
+        goTimestamp = performance.now();
+        box.classList.remove('bg-paperDark');
+        box.classList.add('bg-terracotta', 'text-white');
+        document.getElementById('duel-icon').innerHTML = '<i class="fa-solid fa-bolt text-white"></i>';
+        document.getElementById('duel-text').innerHTML = '<span class="text-white text-2xl">拔刀！！快點！</span>';
+        document.getElementById('duel-sub').innerHTML = '<span class="text-white/90">現在點擊畫面！</span>';
+      }, delay);
+      boredState.activeTimers.push(t);
+
+      box.onclick = () => {
+        if (state === 'waiting') {
+          state = 'done';
+          clearTimeout(t);
+          document.getElementById('duel-text').textContent = '偷跑犯規啦！再試一次';
+          document.getElementById('duel-sub').textContent = '點擊畫面重新開始';
+        } else if (state === 'go') {
+          state = 'done';
+          const ms = Math.round(performance.now() - goTimestamp);
+          box.classList.remove('bg-terracotta');
+          box.classList.add('bg-sage', 'text-white');
+          document.getElementById('duel-text').innerHTML = `<span class="text-white text-2xl">反應時間：${ms} ms！</span>`;
+          document.getElementById('duel-sub').innerHTML = '<span class="text-white/90">點擊畫面再挑戰一次</span>';
+          reportBoredGameScore('reflex_duel', `${ms} ms`);
+        } else {
+          renderReflexDuelGame(container);
+        }
+      };
+    }
+
+    // 5. 日本美食符號翻牌配對
+    function renderJapanMemoryGame(container) {
+      const icons = ['🗻', '🍣', '🚄', '⛷️', '🍩', '♨️'];
+      const deck = [...icons, ...icons].sort(() => Math.random() - 0.5);
+      let flipped = [];
+      let matched = new Set();
+      let moves = 0;
 
       const render = () => {
         container.innerHTML = `
-          <div class="bg-paper rounded-xl p-3 border border-[#EAE0D3] flex items-center justify-between">
-            <span class="text-xs font-bold text-ink">遊玩人數：${count} 人（1 位臥底）</span>
-            <div class="flex gap-1">
-              <button type="button" id="uc-minus" class="w-7 h-7 rounded-lg bg-paperDark font-bold text-ink cursor-pointer">-</button>
-              <button type="button" id="uc-plus" class="w-7 h-7 rounded-lg bg-paperDark font-bold text-ink cursor-pointer">+</button>
+          <div class="bg-white rounded-2xl p-4 border border-[#EAE1D5] space-y-3">
+            <div class="flex justify-between text-xs font-bold text-ink">
+              <span>已配對：${matched.size / 2} / ${icons.length}</span>
+              <span>翻牌步數：${moves} 步</span>
             </div>
-          </div>
-          <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-3">
-            <div class="text-xs font-bold text-skySlate">請將手機傳給：第 ${currentPlayer + 1} 位玩家</div>
-            <div class="py-6 rounded-xl bg-mustardLight/60 border border-[#EADBC2]">
-              <div class="text-lg font-serif font-bold text-ink">
-                ${revealed ? (currentPlayer === undercoverIdx ? pair[1] : pair[0]) : '點擊下方按鈕偷看你的詞彙'}
-              </div>
-            </div>
-            <div class="flex gap-2 justify-center">
-              <button type="button" id="uc-toggle" class="px-4 py-2 rounded-xl bg-terracotta text-white text-xs font-bold cursor-pointer">
-                ${revealed ? '蓋起來換下一位' : '查看我的詞彙'}
-              </button>
-              <button type="button" id="uc-reset" class="px-3 py-2 rounded-xl bg-paperDark text-inkLight text-xs font-bold cursor-pointer">
-                重新發牌
-              </button>
+            <div class="grid grid-cols-4 gap-2">
+              ${deck.map((sym, idx) => {
+                const isOpen = flipped.includes(idx) || matched.has(idx);
+                return `
+                  <button type="button" data-idx="${idx}"
+                    class="mem-card aspect-square rounded-xl text-2xl font-bold flex items-center justify-center border transition cursor-pointer ${
+                      isOpen ? 'bg-mustardLight border-mustard' : 'bg-paperDark border-[#DFD5C7] text-inkLight'
+                    }">
+                    ${isOpen ? sym : '?'}
+                  </button>
+                `;
+              }).join('')}
             </div>
           </div>
         `;
-        document.getElementById('uc-minus').onclick = () => { if (count > 3) { count--; undercoverIdx = Math.floor(Math.random() * count); currentPlayer = 0; revealed = false; render(); } };
-        document.getElementById('uc-plus').onclick = () => { if (count < 8) { count++; undercoverIdx = Math.floor(Math.random() * count); currentPlayer = 0; revealed = false; render(); } };
-        document.getElementById('uc-toggle').onclick = () => {
-          if (!revealed) {
-            revealed = true;
-          } else {
-            revealed = false;
-            currentPlayer = (currentPlayer + 1) % count;
-          }
-          render();
-        };
-        document.getElementById('uc-reset').onclick = () => {
-          pair = pairs[Math.floor(Math.random() * pairs.length)];
-          undercoverIdx = Math.floor(Math.random() * count);
-          currentPlayer = 0;
-          revealed = false;
-          render();
-        };
+
+        container.querySelectorAll('.mem-card').forEach((btn) => {
+          btn.onclick = () => {
+            const idx = Number(btn.dataset.idx);
+            if (flipped.length >= 2 || flipped.includes(idx) || matched.has(idx)) return;
+            flipped.push(idx);
+            render();
+
+            if (flipped.length === 2) {
+              moves++;
+              const [a, b] = flipped;
+              if (deck[a] === deck[b]) {
+                matched.add(a);
+                matched.add(b);
+                flipped = [];
+                render();
+                if (matched.size === deck.length) {
+                  reportBoredGameScore('japan_memory', `${moves} 步過關`);
+                }
+              } else {
+                const t = setTimeout(() => {
+                  flipped = [];
+                  render();
+                }, 650);
+                boredState.activeTimers.push(t);
+              }
+            }
+          };
+        });
       };
       render();
     }
 
-    // 3. 斑尾粉雪滑雪大對決 / 拉麵接接樂
-    function renderSkiDodgeGame(container, isCatchMode = false) {
-      container.innerHTML = `
-        <div class="flex items-center justify-between text-xs font-bold bg-paper px-3 py-2 rounded-xl border border-[#EAE0D3]">
-          <span>目前得分：<span id="ski-score" class="text-terracotta text-sm">0</span></span>
-          <span class="text-inkLight">點擊左右按鈕移動</span>
-        </div>
-        <canvas id="ski-canvas" width="320" height="260" class="w-full h-60 rounded-xl border border-[#DFD5C7] bg-[#F2F7FB]"></canvas>
-        <div class="grid grid-cols-2 gap-3">
-          <button type="button" id="ski-left" class="py-3 rounded-xl bg-skySlate text-white font-bold text-sm active:scale-95 transition cursor-pointer">
-            <i class="fa-solid fa-arrow-left mr-1"></i> 往左切
-          </button>
-          <button type="button" id="ski-right" class="py-3 rounded-xl bg-skySlate text-white font-bold text-sm active:scale-95 transition cursor-pointer">
-            往右切 <i class="fa-solid fa-arrow-right ml-1"></i>
-          </button>
-        </div>
-      `;
+    // 6. 迴轉壽司同色疊疊樂
+    function renderSushiSortGame(container) {
+      const plates = [
+        { name: '鮭魚握壽司', emoji: '🍣', color: 'bg-terracotta text-white' },
+        { name: '玉子燒', emoji: '🍳', color: 'bg-mustard text-white' },
+        { name: '抹茶聖代', emoji: '🍵', color: 'bg-sage text-white' }
+      ];
+      let targetIdx = Math.floor(Math.random() * plates.length);
+      let streak = 0;
 
-      const canvas = document.getElementById('ski-canvas');
-      const ctx = canvas.getContext('2d');
-      let playerX = 160;
-      let score = 0;
-      let gameOver = false;
-      const items = [];
+      const render = () => {
+        const target = plates[targetIdx];
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-4">
+            <div class="text-xs font-bold text-sage">目前連勝：${streak} 盤</div>
+            <div class="bg-paper rounded-xl p-4">
+              <div class="text-xs text-inkLight mb-1">客人點餐：</div>
+              <div class="text-4xl mb-1">${target.emoji}</div>
+              <div class="font-serif font-bold text-base text-ink">${target.name}</div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              ${plates.map((p, idx) => `
+                <button type="button" data-pidx="${idx}"
+                  class="sushi-pick py-3 rounded-xl ${p.color} font-bold text-xs shadow-xs active:scale-95 transition cursor-pointer">
+                  <span class="text-2xl block mb-1">${p.emoji}</span>
+                  <span>${p.name}</span>
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
 
-      document.getElementById('ski-left').onclick = () => { playerX = Math.max(24, playerX - 36); };
-      document.getElementById('ski-right').onclick = () => { playerX = Math.min(296, playerX + 36); };
-
-      boredState.gameLoopTimer = setInterval(() => {
-        if (gameOver) return;
-        ctx.clearRect(0, 0, 320, 260);
-
-        if (Math.random() < 0.08) {
-          items.push({ x: 20 + Math.random() * 280, y: -15, good: isCatchMode && Math.random() < 0.7 });
-        }
-
-        ctx.font = '24px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(isCatchMode ? '🍜' : '⛷️', playerX, 232);
-
-        for (let i = items.length - 1; i >= 0; i--) {
-          const it = items[i];
-          it.y += 4.2;
-          ctx.fillText(it.good ? '🍥' : (isCatchMode ? '🌶️' : '🌲'), it.x, it.y);
-
-          if (Math.abs(it.x - playerX) < 22 && Math.abs(it.y - 226) < 20) {
-            if (it.good) {
-              score += 10;
-              items.splice(i, 1);
+        container.querySelectorAll('.sushi-pick').forEach((btn) => {
+          btn.onclick = () => {
+            const pick = Number(btn.dataset.pidx);
+            if (pick === targetIdx) {
+              streak++;
+              if (streak % 5 === 0) reportBoredGameScore('sushi_sort', `連對 ${streak} 盤`);
+              targetIdx = Math.floor(Math.random() * plates.length);
+              render();
             } else {
-              gameOver = true;
-              clearInterval(boredState.gameLoopTimer);
-              syncBoredRoomHeartbeat(Math.max(5, Math.floor(score / 10)));
-              ctx.fillStyle = 'rgba(0,0,0,0.65)';
-              ctx.fillRect(0, 85, 320, 80);
-              ctx.fillStyle = '#FFF';
-              ctx.font = 'bold 16px sans-serif';
-              ctx.fillText(`挑戰結束！獲得 ${score} 分`, 160, 122);
-              ctx.font = '12px sans-serif';
-              ctx.fillText('分數已同步至房間排行榜', 160, 144);
+              if (streak > 0) reportBoredGameScore('sushi_sort', `連對 ${streak} 盤`);
+              streak = 0;
+              render();
             }
-          } else if (it.y > 270) {
-            if (!isCatchMode) score += 2;
-            items.splice(i, 1);
-          }
-        }
-        const scoreEl = document.getElementById('ski-score');
-        if (scoreEl) scoreEl.textContent = score;
-      }, 35);
+          };
+        });
+      };
+      render();
     }
 
-    // 4. 日本名物翻牌記憶配對
-    function renderMemoryMatchGame(container) {
-      const icons = ['🗻', '🍣', '🍜', '🚄', '⛩️', '🎏'];
-      let deck = [...icons, ...icons].sort(() => Math.random() - 0.5).map((icon, idx) => ({ id: idx, icon, open: false, matched: false }));
-      let flipped = [];
-      let moves = 0;
-
-      const draw = () => {
-        const done = deck.every((c) => c.matched);
-        container.innerHTML = `
-          <div class="flex items-center justify-between text-xs font-bold bg-paper px-3 py-2 rounded-xl border border-[#EAE0D3]">
-            <span>翻牌次數：${moves} 次</span>
-            <span>${done ? '🎉 全部配對成功！+15分' : '找出 6 組日本名物'}</span>
-          </div>
-          <div class="grid grid-cols-4 gap-2">
-            ${deck.map((c, idx) => `
-              <button type="button" onclick="window._flipMemCard(${idx})"
-                class="aspect-square rounded-xl text-2xl font-bold flex items-center justify-center border transition cursor-pointer ${
-                  c.open || c.matched ? 'bg-white border-terracotta shadow-xs' : 'bg-skySlate text-white border-skySlate'
-                }">
-                ${c.open || c.matched ? c.icon : '?'}
-              </button>
-            `).join('')}
-          </div>
-        `;
-      };
-
-      window._flipMemCard = (idx) => {
-        const card = deck[idx];
-        if (!card || card.open || card.matched || flipped.length >= 2) return;
-        card.open = true;
-        flipped.push(card);
-        draw();
-
-        if (flipped.length === 2) {
-          moves++;
-          const [a, b] = flipped;
-          if (a.icon === b.icon) {
-            a.matched = true;
-            b.matched = true;
-            flipped = [];
-            draw();
-            if (deck.every((c) => c.matched)) {
-              syncBoredRoomHeartbeat(15);
-            }
-          } else {
-            setTimeout(() => {
-              a.open = false;
-              b.open = false;
-              flipped = [];
-              draw();
-            }, 650);
-          }
-        }
-      };
-      draw();
-    }
-
-    // 5. 富士山 3x3 華容道拼圖
-    function renderFujiSlidePuzzle(container) {
-      const labels = ['🏔️', '☁️', '☀️', '🌲', '🗻', '🌲', '🚄', '🌊', ''];
-      let board = [...labels];
-      for (let i = 0; i < 40; i++) {
-        const empty = board.indexOf('');
-        const neighbors = [empty - 1, empty + 1, empty - 3, empty + 3].filter((n) => n >= 0 && n < 9 && !(empty % 3 === 0 && n === empty - 1) && !(empty % 3 === 2 && n === empty + 1));
-        const pick = neighbors[Math.floor(Math.random() * neighbors.length)];
-        [board[empty], board[pick]] = [board[pick], board[empty]];
+    // 7. 富士山數字華容道 (3x3)
+    function renderSlidingPuzzleGame(container) {
+      let tiles = [1, 2, 3, 4, 5, 6, 7, 0, 8];
+      for (let i = 0; i < 25; i++) {
+        const emptyIdx = tiles.indexOf(0);
+        const neighbors = [emptyIdx - 1, emptyIdx + 1, emptyIdx - 3, emptyIdx + 3].filter(
+          (n) => n >= 0 && n < 9 && (Math.abs((n % 3) - (emptyIdx % 3)) + Math.abs(Math.floor(n / 3) - Math.floor(emptyIdx / 3)) === 1)
+        );
+        const swapWith = neighbors[Math.floor(Math.random() * neighbors.length)];
+        [tiles[emptyIdx], tiles[swapWith]] = [tiles[swapWith], tiles[emptyIdx]];
       }
+      let steps = 0;
 
-      const draw = () => {
-        const solved = board.join(',') === labels.join(',');
+      const render = () => {
+        const solved = tiles.slice(0, 8).every((v, idx) => v === idx + 1);
         container.innerHTML = `
-          <div class="text-xs text-center font-bold text-inkLight">
-            ${solved ? '🎉 富士山風景拼圖完成！+20 分' : '點擊空格旁的方塊滑動，將 🗻 排回正中央'}
-          </div>
-          <div class="grid grid-cols-3 gap-2 max-w-[240px] mx-auto">
-            ${board.map((val, idx) => `
-              <button type="button" onclick="window._moveFujiTile(${idx})"
-                class="aspect-square rounded-xl text-2xl flex items-center justify-center border font-bold transition cursor-pointer ${
-                  val === '' ? 'bg-paperDark/50 border-dashed border-[#DFD5C7]' : 'bg-white border-[#DFD5C7] shadow-xs active:scale-95'
-                }">
-                ${val}
-              </button>
-            `).join('')}
+          <div class="bg-white rounded-2xl p-4 border border-[#EAE1D5] space-y-3 text-center">
+            <div class="flex justify-between text-xs font-bold text-ink">
+              <span>目標：依序排好 1 ～ 8</span>
+              <span>步數：${steps}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 max-w-[240px] mx-auto">
+              ${tiles.map((num, idx) => `
+                <button type="button" data-tidx="${idx}"
+                  class="slide-tile aspect-square rounded-xl text-xl font-bold flex items-center justify-center transition cursor-pointer ${
+                    num === 0
+                      ? 'bg-paper border border-dashed border-[#DFD5C7]'
+                      : 'bg-skySlate text-white shadow-xs active:scale-95'
+                  }">
+                  ${num === 0 ? '' : num}
+                </button>
+              `).join('')}
+            </div>
+            ${solved ? `<div class="text-sm font-bold text-sage">恭喜完成！總共 ${steps} 步！</div>` : ''}
           </div>
         `;
-      };
 
-      window._moveFujiTile = (idx) => {
-        const empty = board.indexOf('');
-        const isAdj = (Math.abs(idx - empty) === 1 && Math.floor(idx / 3) === Math.floor(empty / 3)) || Math.abs(idx - empty) === 3;
-        if (!isAdj) return;
-        [board[idx], board[empty]] = [board[empty], board[idx]];
-        draw();
-        if (board.join(',') === labels.join(',')) {
-          syncBoredRoomHeartbeat(20);
+        if (solved) {
+          reportBoredGameScore('sliding_15', `${steps} 步完成`);
+          return;
         }
+
+        container.querySelectorAll('.slide-tile').forEach((btn) => {
+          btn.onclick = () => {
+            const idx = Number(btn.dataset.tidx);
+            const emptyIdx = tiles.indexOf(0);
+            const dist = Math.abs((idx % 3) - (emptyIdx % 3)) + Math.abs(Math.floor(idx / 3) - Math.floor(emptyIdx / 3));
+            if (dist === 1) {
+              [tiles[idx], tiles[emptyIdx]] = [tiles[emptyIdx], tiles[idx]];
+              steps++;
+              render();
+            }
+          };
+        });
       };
-      draw();
+      render();
     }
 
-    // 6. 淺草寺今日旅遊運勢籤筒
+    // 8. 日幣心算找零王
+    function renderMathSprintGame(container) {
+      let score = 0;
+
+      const nextQuestion = () => {
+        const price = (3 + Math.floor(Math.random() * 14)) * 50; // 150 ~ 850
+        const ans = 1000 - price;
+        const choices = [ans, ans + 50, Math.max(50, ans - 50)].sort(() => Math.random() - 0.5);
+
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-4">
+            <div class="text-xs font-bold text-terracotta">連續答對：${score} 題</div>
+            <div class="bg-paper rounded-xl p-4">
+              <div class="text-xs text-inkLight">結帳金額 <span class="font-bold text-ink text-base">¥${price}</span></div>
+              <div class="font-serif font-bold text-base text-ink mt-1">付出一張 ¥1,000 紙鈔，應找回多少？</div>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              ${choices.map((c) => `
+                <button type="button" data-ans="${c}"
+                  class="math-opt py-3 rounded-xl bg-paperDark hover:bg-mustardLight font-bold text-sm text-ink border border-[#DFD5C7] cursor-pointer">
+                  ¥${c}
+                </button>
+              `).join('')}
+            </div>
+          </div>
+        `;
+
+        container.querySelectorAll('.math-opt').forEach((btn) => {
+          btn.onclick = () => {
+            if (Number(btn.dataset.ans) === ans) {
+              score++;
+              if (score % 3 === 0) reportBoredGameScore('math_sprint', `答對 ${score} 題`);
+              nextQuestion();
+            } else {
+              score = 0;
+              nextQuestion();
+            }
+          };
+        });
+      };
+      nextQuestion();
+    }
+
+    // 9. 無限捏泡泡紙療癒機
+    function renderBubbleWrapGame(container) {
+      const total = 24;
+      let popped = new Set();
+
+      const render = () => {
+        container.innerHTML = `
+          <div class="bg-white rounded-2xl p-4 border border-[#EAE1D5] space-y-3 text-center">
+            <div class="flex items-center justify-between text-xs text-inkLight">
+              <span>已捏破 ${popped.size} / ${total} 顆</span>
+              <button type="button" id="bubble-reset-btn" class="px-2.5 py-1 rounded-lg bg-sageLight text-sage font-bold cursor-pointer">換一張新的</button>
+            </div>
+            <div class="grid grid-cols-6 gap-2 p-2 bg-paper rounded-xl">
+              ${Array.from({ length: total }).map((_, idx) => {
+                const isPop = popped.has(idx);
+                return `
+                  <button type="button" data-bidx="${idx}"
+                    class="bubble-dot aspect-square rounded-full transition cursor-pointer ${
+                      isPop
+                        ? 'bg-paperDark border border-[#DFD5C7] scale-90'
+                        : 'bg-gradient-to-br from-white to-[#DCE8F0] border border-[#B8CEDC] shadow-xs active:scale-75'
+                    }">
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `;
+
+        document.getElementById('bubble-reset-btn').onclick = () => {
+          popped = new Set();
+          render();
+        };
+
+        container.querySelectorAll('.bubble-dot').forEach((btn) => {
+          btn.onclick = () => {
+            const idx = Number(btn.dataset.bidx);
+            if (!popped.has(idx)) {
+              popped.add(idx);
+              render();
+            }
+          };
+        });
+      };
+      render();
+    }
+
+    // 10. 淺草寺電子御神籤
     function renderOmikujiGame(container) {
       const fortunes = [
-        { rank: '大吉', text: '雪場粉雪大爆發！今天滑雪超順暢，拍照張張是封面大片！' },
-        { rank: '大吉', text: '富士山完整露臉！無敵晴天好運氣，去哪排隊都不用等太久～' },
-        { rank: '中吉', text: '美食運超旺！隨便走進一家拉麵或甜點店都會驚豔全家！' },
-        { rank: '吉', text: '採買好手氣！剛好遇上限定商品補貨，退稅結帳一路順暢！' }
+        { rank: '大吉', text: '雪況滿分、富士山清晰可見！買東西還會遇到限定折扣！', lucky: '熱呼呼現烤糰子' },
+        { rank: '吉', text: '一路順風平安，全家人笑聲不斷，拍照張張是美照！', lucky: '抹茶拿鐵' },
+        { rank: '中吉', text: '轉角會遇到意想不到的美味小店，適合放慢腳步散步。', lucky: '溫泉饅頭' },
+        { rank: '小吉', text: '記得多喝溫水與擦護唇膏，晚上泡個暖湯會超舒服！', lucky: '暖暖包' }
       ];
-      let picked = null;
+      const pick = fortunes[Math.floor(Math.random() * fortunes.length)];
 
-      const draw = () => {
-        container.innerHTML = `
-          <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-3">
-            <div class="text-4xl">⛩️</div>
-            ${picked ? `
-              <div class="inline-block px-3 py-1 rounded-full bg-terracotta text-white font-serif font-bold text-base">${picked.rank}</div>
-              <p class="text-sm text-ink leading-relaxed font-medium">${picked.text}</p>
-            ` : `
-              <p class="text-sm text-inkLight">誠心默念今天的行程，點擊下方按鈕搖出專屬旅遊運勢籤！</p>
-            `}
-            <button type="button" id="omikuji-btn" class="px-5 py-2.5 rounded-xl bg-terracotta text-white text-xs font-bold shadow-xs active:scale-95 transition cursor-pointer">
-              ${picked ? '再抽一支籤' : '搖一搖抽運勢籤'}
+      container.innerHTML = `
+        <div class="bg-[#FFFDF7] rounded-2xl p-5 border border-[#EADBC2] text-center space-y-3">
+          <div class="inline-block px-4 py-1 rounded-full bg-terracotta text-white font-serif font-bold text-xl">
+            ${pick.rank}
+          </div>
+          <p class="text-sm text-ink leading-relaxed">${pick.text}</p>
+          <div class="text-xs font-bold text-sage bg-sageLight/70 py-1.5 px-3 rounded-xl inline-block">
+            今日開運小物：${pick.lucky}
+          </div>
+          <div class="pt-2">
+            <button type="button" id="omikuji-again-btn"
+              class="px-4 py-2 rounded-xl bg-paperDark text-ink text-xs font-bold border border-[#DFD5C7] cursor-pointer">
+              再求一支籤
             </button>
           </div>
-        `;
-        document.getElementById('omikuji-btn').onclick = () => {
-          picked = fortunes[Math.floor(Math.random() * fortunes.length)];
-          syncBoredRoomHeartbeat(5);
-          draw();
-        };
-      };
-      draw();
-    }
-
-    // 7. 無限捏捏氣泡紙
-    function renderBubbleWrapGame(container) {
-      let popped = 0;
-      const total = 24;
-      const state = Array(total).fill(false);
-
-      const draw = () => {
-        container.innerHTML = `
-          <div class="flex items-center justify-between text-xs font-bold bg-paper px-3 py-2 rounded-xl border border-[#EAE0D3]">
-            <span>已捏破：<span class="text-terracotta">${popped}</span> 顆</span>
-            <button type="button" id="bw-reset" class="text-skySlate underline cursor-pointer">換一張新的</button>
-          </div>
-          <div class="grid grid-cols-6 gap-2 p-3 bg-skySlateLight/40 rounded-2xl border border-[#DFD5C7]">
-            ${state.map((isPop, idx) => `
-              <button type="button" onclick="window._popBubble(${idx})"
-                class="aspect-square rounded-full transition flex items-center justify-center text-xs font-bold cursor-pointer ${
-                  isPop
-                    ? 'bg-paperDark/70 border border-[#DFD5C7] text-inkLight/40 scale-90'
-                    : 'bg-white border-2 border-skySlate/40 shadow-sm active:scale-75'
-                }">
-                ${isPop ? '·' : ''}
-              </button>
-            `).join('')}
-          </div>
-        `;
-        document.getElementById('bw-reset').onclick = () => {
-          state.fill(false);
-          draw();
-        };
-      };
-
-      window._popBubble = (idx) => {
-        if (state[idx]) return;
-        state[idx] = true;
-        popped++;
-        if (navigator.vibrate) navigator.vibrate(18);
-        draw();
-      };
-      draw();
-    }
-
-    // 8. 電子木魚・旅途平安功德 +1
-    function renderWoodenFishGame(container) {
-      let count = 0;
-      container.innerHTML = `
-        <div class="bg-white rounded-2xl p-6 border border-[#EAE1D5] text-center space-y-4">
-          <div class="text-xs font-bold text-sage bg-sageLight inline-block px-3 py-1 rounded-full">
-            旅途平安・雪場大晴天祈福
-          </div>
-          <div class="text-2xl font-serif font-bold text-ink">累計功德：<span id="wf-count" class="text-terracotta">0</span></div>
-          <button type="button" id="wf-tap-btn"
-            class="w-28 h-28 mx-auto rounded-full bg-mustardLight border-4 border-mustard text-4xl shadow-md flex items-center justify-center active:scale-90 transition cursor-pointer select-none">
-            🪵
-          </button>
-          <p class="text-xs text-inkLight">輕敲木魚，祈求全家人一路順風、天天好天氣！</p>
         </div>
       `;
-      document.getElementById('wf-tap-btn').onclick = () => {
-        count++;
-        document.getElementById('wf-count').textContent = count;
-        if (navigator.vibrate) navigator.vibrate(15);
-        if (count % 10 === 0) syncBoredRoomHeartbeat(5);
-      };
-    }
 
-    // 9. 今晚民宿真心話大冒險轉盤
-    function renderTruthDareGame(container) {
-      const prompts = [
-        '【真心話】這趟日本行目前最讓你驚豔的一餐或景點是什麼？',
-        '【真心話】說出今天在雪場或逛街時最搞笑的一個瞬間！',
-        '【大冒險】立刻擺出一個最帥／最可愛的滑雪姿勢讓大家拍照！',
-        '【大冒險】幫身邊的家人倒一杯熱茶或遞上小點心～',
-        '【真心話】回台灣前最想再買哪一樣日本戰利品？'
-      ];
-      let current = prompts[0];
-      const draw = () => {
-        container.innerHTML = `
-          <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-4">
-            <div class="py-5 px-3 rounded-xl bg-terracottaLight/60 border border-[#EED3CA] text-sm font-bold text-ink leading-relaxed">
-              ${current}
-            </div>
-            <button type="button" id="td-spin-btn" class="px-5 py-2.5 rounded-xl bg-terracotta text-white text-xs font-bold shadow-xs active:scale-95 transition cursor-pointer">
-              隨機抽下一題
-            </button>
-          </div>
-        `;
-        document.getElementById('td-spin-btn').onclick = () => {
-          current = prompts[Math.floor(Math.random() * prompts.length)];
-          draw();
-        };
-      };
-      draw();
-    }
-
-    // 10. 通用手速／趣味挑戰賽（支援其餘所有遊戲項目）
-    function renderQuickTapBattleGame(container, gameTitle) {
-      let taps = 0;
-      let timeLeft = 10;
-      let started = false;
-
-      const draw = () => {
-        container.innerHTML = `
-          <div class="bg-white rounded-2xl p-5 border border-[#EAE1D5] text-center space-y-4">
-            <div class="flex justify-between text-xs font-bold text-inkLight">
-              <span>剩餘時間：<span id="qt-time" class="text-terracotta text-sm">${timeLeft}s</span></span>
-              <span>目前連擊：<span id="qt-taps" class="text-skySlate text-sm">${taps}</span> 下</span>
-            </div>
-            <button type="button" id="qt-btn"
-              class="w-32 h-32 mx-auto rounded-full bg-terracotta text-white font-serif font-bold text-lg shadow-lg flex flex-col items-center justify-center active:scale-90 transition cursor-pointer select-none">
-              <span>${started ? '狂點衝刺！' : '點我開始'}</span>
-              <span class="text-xs font-sans font-normal opacity-90 mt-1">${escapeHtml(gameTitle)}</span>
-            </button>
-            <p class="text-xs text-inkLight">10 秒內盡全力點擊按鈕，結束後自動同步家族積分！</p>
-          </div>
-        `;
-
-        document.getElementById('qt-btn').onclick = () => {
-          if (!started && timeLeft > 0) {
-            started = true;
-            boredState.gameLoopTimer = setInterval(() => {
-              timeLeft--;
-              const tEl = document.getElementById('qt-time');
-              if (tEl) tEl.textContent = `${timeLeft}s`;
-              if (timeLeft <= 0) {
-                clearInterval(boredState.gameLoopTimer);
-                started = false;
-                const earned = Math.max(5, Math.floor(taps / 4));
-                syncBoredRoomHeartbeat(earned);
-                const btn = document.getElementById('qt-btn');
-                if (btn) {
-                  btn.innerHTML = `<span>時間到！</span><span class="text-xs font-sans mt-1">${taps} 下 (+${earned}分)</span>`;
-                }
-              }
-            }, 1000);
-          }
-          if (timeLeft > 0) {
-            taps++;
-            const cEl = document.getElementById('qt-taps');
-            if (cEl) cEl.textContent = taps;
-          }
-        };
-      };
-      draw();
+      document.getElementById('omikuji-again-btn').onclick = () => renderOmikujiGame(container);
     }
 
     // 啟動應用程式
-    window.addEventListener('DOMContentLoaded', initApp);
+    initApp();
   </script>
 
-  <!-- 單筆行程細節新增／編輯純文字彈窗（僅存於個人本機） -->
-  <div id="event-note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/45 backdrop-blur-xs p-4" onclick="if(event.target===this) closeEventNoteModal()">
-    <div class="bg-paper rounded-2xl p-5 max-w-sm w-full shadow-xl border border-[#DFD5C7] space-y-3">
-      <div class="flex items-center justify-between">
+  <!-- 單筆行程新增／編輯細節純文字小視窗（僅存於個人本機，不同步） -->
+  <div id="event-note-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/40 backdrop-blur-xs p-4" onclick="if(event.target===this) closeEventNoteModal()">
+    <div class="bg-paper rounded-2xl p-5 max-w-sm w-full shadow-xl border border-[#DFD5C7]">
+      <div class="flex items-center justify-between mb-3">
         <h3 id="event-note-modal-title" class="font-serif font-bold text-base text-ink">新增行程細節</h3>
-        <button type="button" onclick="closeEventNoteModal()" class="w-7 h-7 rounded-full bg-paperDark text-inkLight hover:text-ink flex items-center justify-center cursor-pointer">
-          <i class="fa-solid fa-xmark"></i>
+        <button type="button" onclick="closeEventNoteModal()" class="w-7 h-7 rounded-full bg-paperDark text-inkLight hover:text-ink flex items-center justify-center">
+          <i class="fa-solid fa-xmark text-sm"></i>
         </button>
       </div>
-      <textarea id="event-note-textarea" rows="4" placeholder="輸入班次時間、美食筆記或個人提醒（僅存於個人手機）..."
-        class="w-full bg-white border border-[#DFD5C7] rounded-xl p-3 text-sm text-ink placeholder-[#A69688] focus:outline-none focus:border-terracotta resize-none"></textarea>
-      <div class="flex gap-2 justify-end">
-        <button type="button" onclick="closeEventNoteModal()" class="px-4 py-2 rounded-xl bg-paperDark text-inkLight text-xs font-bold cursor-pointer">取消</button>
-        <button type="button" onclick="saveEventNote()" class="px-4 py-2 rounded-xl bg-terracotta text-white text-xs font-bold shadow-xs cursor-pointer">儲存細節</button>
+      <textarea id="event-note-textarea" rows="3"
+        placeholder="輸入單行或多行純文字細節（例如：集合地點、車次編號、必買品項）..."
+        class="w-full bg-white border border-[#DFD5C7] rounded-xl p-3 text-sm text-ink placeholder-[#A69688] leading-relaxed focus:outline-none focus:border-terracotta resize-y"></textarea>
+      <div class="flex gap-2 mt-3.5">
+        <button type="button" onclick="closeEventNoteModal()" class="flex-1 py-2 rounded-xl bg-paperDark text-inkLight text-sm font-medium">
+          取消
+        </button>
+        <button type="button" onclick="saveEventNote()" class="flex-1 py-2 rounded-xl bg-terracotta text-white text-sm font-bold shadow-xs active:scale-95 transition">
+          儲存細節
+        </button>
       </div>
     </div>
   </div>
