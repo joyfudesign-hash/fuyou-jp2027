@@ -784,6 +784,8 @@
     let cloudSyncTimer = null;
     let isPullingCloud = false;
     let lastCloudSnapshot = '';
+    let lastRenderedDayFingerprint = '';
+    let lastRenderedChecklistFingerprint = '';
 
     let currentDayIndex = 0;
     let dayMemos = JSON.parse(localStorage.getItem('jp2027_day_memos')) || {};
@@ -794,6 +796,7 @@
     let uploadingPhotoContext = null;
     let photoUploadQueue = [];
     let isUploadingPhotoQueue = false;
+    let deletingPhotoIds = new Set();
     let deletedPhotoIds = new Set(JSON.parse(localStorage.getItem('jp2027_deleted_photo_ids') || '[]'));
     let lastPhotoDeleteTime = 0;
     let lightboxContext = null;
@@ -906,7 +909,7 @@
     }
 
     async function pullStateFromCloud() {
-      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0 || (Date.now() - lastPhotoDeleteTime < 4500) || (Date.now() - lastPhotoUploadTime < 6000)) return;
+      if (!CLOUD_SYNC_URL || isUploadingPhotoQueue || photoUploadQueue.length > 0 || deletingPhotoIds.size > 0 || (Date.now() - lastPhotoDeleteTime < 2200) || (Date.now() - lastPhotoUploadTime < 2500)) return;
       try {
         const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}`, { method: 'GET', cache: 'no-store' });
         if (!res.ok) return;
@@ -914,7 +917,6 @@
         if (!data || typeof data !== 'object') return;
 
         isPullingCloud = true;
-        let hasUpdated = false;
         let cloudActiveSet = null;
         let cloudActiveSyncedAt = 0;
 
@@ -929,18 +931,15 @@
           });
           if (addedDeleted) {
             localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
-            hasUpdated = true;
           }
         }
         if (data.dayMemos && typeof data.dayMemos === 'object') {
           dayMemos = data.dayMemos;
           localStorage.setItem('jp2027_day_memos', JSON.stringify(dayMemos));
-          hasUpdated = true;
         }
         if (Array.isArray(data.checklistItems) && data.checklistItems.length > 0) {
           checklistItems = data.checklistItems;
           localStorage.setItem('jp2027_checklist', JSON.stringify(checklistItems));
-          hasUpdated = true;
         }
         if (data.eventAiWinners && typeof data.eventAiWinners === 'object') {
           if (Array.isArray(data.eventAiWinners.__activePhotoIds)) {
@@ -952,13 +951,11 @@
           delete cleanWinners.__activeSyncedAt;
           eventAiWinners = { ...eventAiWinners, ...cleanWinners };
           localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
-          hasUpdated = true;
         }
         if (data.eventPhotosMap && typeof data.eventPhotosMap === 'object') {
           const isAllowedPhoto = (p) => {
             if (!p || !p.id || deletedPhotoIds.has(p.id)) return false;
             if (p.isUploading) return true;
-            // 僅過濾掉「早於淨空基準時間」且不在白名單裡的歷史測試舊照；新上傳照片一律放行
             const photoTs = Number(p.createdAt || 0);
             if (cloudActiveSet && cloudActiveSyncedAt > 0 && photoTs > 0 && photoTs < (cloudActiveSyncedAt - 5000) && !cloudActiveSet.has(p.id)) {
               deletedPhotoIds.add(p.id);
@@ -983,6 +980,7 @@
               if (lp && (lp.isEvaluated || isCurrentWinner) && (!cp.evaluatedAt || (lp.evaluatedAt || 0) >= cp.evaluatedAt)) {
                 return {
                   ...cp,
+                  dataUrl: lp.dataUrl || cp.dataUrl,
                   aiScore: lp.aiScore ?? cp.aiScore ?? 94.0,
                   aiReason: lp.aiReason || cp.aiReason || '',
                   isEvaluated: isCurrentWinner,
@@ -991,6 +989,7 @@
               }
               return {
                 ...cp,
+                dataUrl: lp?.dataUrl || cp.dataUrl,
                 aiScore: isCurrentWinner ? (cp.aiScore ?? 94.0) : null,
                 aiReason: isCurrentWinner ? (cp.aiReason || '') : '',
                 isEvaluated: isCurrentWinner
@@ -1004,15 +1003,17 @@
           });
           localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
           eventPhotosMap = mergedMap;
-          hasUpdated = true;
         }
 
-        if (hasUpdated) {
-          const memoInput = document.getElementById('day-memo-input');
-          const isEditingMemo = memoInput && document.activeElement === memoInput;
-          if (!isEditingMemo) {
-            renderDayContent(currentDayIndex);
-          }
+        // 僅在畫面資料指紋真正變動時才重繪，徹底避免每幾秒小圖閃一下
+        const memoInput = document.getElementById('day-memo-input');
+        const isEditingMemo = memoInput && document.activeElement === memoInput;
+        const nextDayFp = getDayRenderFingerprint(currentDayIndex);
+        if (!isEditingMemo && nextDayFp !== lastRenderedDayFingerprint) {
+          renderDayContent(currentDayIndex);
+        }
+        const nextChecklistFp = JSON.stringify(checklistItems);
+        if (nextChecklistFp !== lastRenderedChecklistFingerprint) {
           renderChecklist();
         }
       } catch (e) {
@@ -1028,7 +1029,7 @@
       });
       setInterval(() => {
         if (document.visibilityState === 'visible') pullStateFromCloud();
-      }, 10000);
+      }, 4000);
     }
 
     function initThemeToggle() {
@@ -1206,11 +1207,26 @@
         triggerBulbSwing(index > currentDayIndex ? 'next' : 'prev');
       }
       currentDayIndex = index;
+      lastRenderedDayFingerprint = '';
       renderDateSelector();
       renderDayContent(index);
     }
 
+    function getDayRenderFingerprint(index) {
+      const data = itineraryData[index];
+      if (!data) return '';
+      const eventsSig = data.events.map((_, evIdx) => {
+        const noteKey = `day_${data.day}_ev_${evIdx}`;
+        const photos = eventPhotosMap[noteKey] || [];
+        const winnerId = eventAiWinners[noteKey] || '';
+        const photosSig = photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) ? 1 : 0}:${p.aiScore || ''}`).join(',');
+        return `${noteKey}|w=${winnerId}|p=${photosSig}`;
+      }).join(';');
+      return `d=${data.day}|m=${dayMemos[`day_${data.day}`] || ''}|${eventsSig}`;
+    }
+
     function renderDayContent(index) {
+      lastRenderedDayFingerprint = getDayRenderFingerprint(index);
       const data = itineraryData[index];
       const headerCard = document.getElementById('day-header-card');
       const timelineContainer = document.getElementById('timeline-container');
@@ -1264,16 +1280,30 @@
           <div class="grid grid-cols-3 gap-2 mb-3">
             ${photos.map((photo, pIdx) => {
               const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
+              const isUploading = Boolean(photo.isUploading);
+              const isDeleting = deletingPhotoIds.has(photo.id);
               return `
-                <div onclick="openPhotoLightbox(${data.day}, ${evIdx}, ${pIdx})"
-                  class="relative aspect-[4/3] rounded-xl cursor-pointer transition active:scale-95 ${
+                <div ${isDeleting ? '' : `onclick="openPhotoLightbox(${data.day}, ${evIdx}, ${pIdx})"`}
+                  class="relative aspect-[4/3] rounded-xl transition ${isDeleting ? 'cursor-wait' : 'cursor-pointer active:scale-95'} ${
                     isWinner
                       ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
                       : 'border border-[#DFD5C7] shadow-xs'
                   } bg-paperDark">
                   <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" loading="lazy"
-                    class="w-full h-full object-cover rounded-[10px]" />
-                  ${isWinner ? `
+                    class="w-full h-full object-cover rounded-[10px] transition-opacity duration-200 ${(isUploading || isDeleting) ? 'opacity-65' : 'opacity-100'}" />
+                  ${isUploading ? `
+                    <div class="absolute inset-0 rounded-[10px] bg-black/35 backdrop-blur-[1px] flex flex-col items-center justify-center text-white pointer-events-none">
+                      <i class="fa-solid fa-cloud-arrow-up fa-bounce text-xs mb-1"></i>
+                      <span class="text-[10px] font-bold tracking-tight px-1.5 py-0.5 rounded-full bg-black/55">同步上傳中</span>
+                    </div>
+                  ` : ''}
+                  ${isDeleting ? `
+                    <div class="absolute inset-0 rounded-[10px] bg-black/50 backdrop-blur-[1px] flex flex-col items-center justify-center text-white pointer-events-none">
+                      <i class="fa-solid fa-spinner fa-spin text-xs mb-1"></i>
+                      <span class="text-[10px] font-bold tracking-tight px-1.5 py-0.5 rounded-full bg-[#C86D51]/90">同步刪除中</span>
+                    </div>
+                  ` : ''}
+                  ${isWinner && !isDeleting ? `
                     <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md pointer-events-none" title="第 1 名照片">
                       <span class="inline-flex items-center gap-0.5 bg-gradient-to-r from-[#F6C85F] to-[#D49A42] text-[#4A3B32] text-[10px] font-extrabold px-2 py-0.5 rounded-full border border-white shadow-xs">
                         <i class="fa-solid fa-crown text-[9px]"></i> 第1名
@@ -1670,21 +1700,24 @@
       isUploadingPhotoQueue = true;
       try {
         while (photoUploadQueue.length > 0) {
-          const task = photoUploadQueue.shift();
-          const { record, payload } = task;
-          if (deletedPhotoIds.has(record.id)) continue;
-          try {
-            await fetch(CLOUD_SYNC_URL, {
-              method: 'POST',
-              mode: 'no-cors',
-              headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-              body: JSON.stringify(payload)
-            });
-          } catch (e) {}
-          record.isUploading = false;
-          lastPhotoUploadTime = Date.now();
-          await savePhotoRecordToDB(record);
-          renderDayContent(currentDayIndex);
+          // 一次並行上傳最多 3 張照片，大幅縮短多張同步等待時間
+          const batch = photoUploadQueue.splice(0, 3);
+          await Promise.all(batch.map(async (task) => {
+            const { record, payload } = task;
+            if (deletedPhotoIds.has(record.id) || deletingPhotoIds.has(record.id)) return;
+            try {
+              await fetch(CLOUD_SYNC_URL, {
+                method: 'POST',
+                mode: 'no-cors',
+                headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                body: JSON.stringify(payload)
+              });
+            } catch (e) {}
+            record.isUploading = false;
+            lastPhotoUploadTime = Date.now();
+            await savePhotoRecordToDB(record);
+            renderDayContent(currentDayIndex);
+          }));
         }
         scheduleCloudPush(true);
       } finally {
@@ -1868,31 +1901,27 @@
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = eventPhotosMap[eventKey] || [];
       const targetIdx = photos.findIndex((p) => p.id === photoId);
-      if (targetIdx === -1) return;
+      if (targetIdx === -1 || deletingPhotoIds.has(photoId)) return;
       const targetPhoto = photos[targetIdx];
 
       deletedPhotoIds.add(photoId);
+      deletingPhotoIds.add(photoId);
       lastPhotoDeleteTime = Date.now();
       localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
 
       photoUploadQueue = photoUploadQueue.filter((task) => task.record?.id !== photoId);
 
-      const remaining = photos.filter((p) => p.id !== photoId);
-      eventPhotosMap[eventKey] = remaining;
-
-      if (eventAiWinners[eventKey] === photoId) {
-        delete eventAiWinners[eventKey];
-        localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
-      }
-
-      await deletePhotoRecordFromDB(photoId);
+      // 小圖先保留並顯示「同步刪除中」，大圖燈箱立即跳往下一張方便連續刪除
       renderDayContent(currentDayIndex);
 
-      if (remaining.length === 0) {
+      const visibleAfterDelete = photos.filter((p) => !deletingPhotoIds.has(p.id));
+      if (visibleAfterDelete.length === 0) {
         closePhotoLightbox();
-      } else {
-        const nextIdx = Math.min(targetIdx, remaining.length - 1);
-        lightboxContext = { dayNum, evIdx, photoIdx: nextIdx };
+      } else if (lightboxContext) {
+        const nextIdx = Math.min(targetIdx, visibleAfterDelete.length - 1);
+        const nextTargetPhoto = visibleAfterDelete[nextIdx];
+        const realIdx = photos.findIndex((p) => p.id === nextTargetPhoto.id);
+        lightboxContext = { dayNum, evIdx, photoIdx: realIdx >= 0 ? realIdx : 0 };
         renderPhotoLightboxContent();
       }
 
@@ -1907,10 +1936,24 @@
               photoId,
               fileId: targetPhoto?.fileId || '',
               eventKey,
-              winnerId: eventAiWinners[eventKey] || null
+              winnerId: eventAiWinners[eventKey] === photoId ? null : (eventAiWinners[eventKey] || null)
             })
           });
         } catch (e) {}
+      }
+
+      deletingPhotoIds.delete(photoId);
+      eventPhotosMap[eventKey] = (eventPhotosMap[eventKey] || []).filter((p) => p.id !== photoId);
+
+      if (eventAiWinners[eventKey] === photoId) {
+        delete eventAiWinners[eventKey];
+        localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
+      }
+
+      await deletePhotoRecordFromDB(photoId);
+      renderDayContent(currentDayIndex);
+      if (lightboxContext) {
+        renderPhotoLightboxContent();
       }
       scheduleCloudPush(true);
     }
@@ -1962,6 +2005,7 @@
     }
 
     function renderChecklist() {
+      lastRenderedChecklistFingerprint = JSON.stringify(checklistItems);
       const container = document.getElementById('checklist-categories-container');
       const progressText = document.getElementById('checklist-progress-text');
       const progressBar = document.getElementById('checklist-progress-bar');
