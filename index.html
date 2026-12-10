@@ -856,6 +856,7 @@
         dayMemos,
         checklistItems,
         eventAiWinners,
+        deletedPhotoIds: Array.from(deletedPhotoIds),
         updatedAt: Date.now()
       };
     }
@@ -874,7 +875,8 @@
       const snapshot = JSON.stringify({
         dayMemos: payload.dayMemos,
         checklistItems: payload.checklistItems,
-        eventAiWinners: payload.eventAiWinners
+        eventAiWinners: payload.eventAiWinners,
+        deletedPhotoIds: payload.deletedPhotoIds
       });
       if (snapshot === lastCloudSnapshot) return;
       lastCloudSnapshot = snapshot;
@@ -900,6 +902,20 @@
         isPullingCloud = true;
         let hasUpdated = false;
 
+        if (Array.isArray(data.deletedPhotoIds) && data.deletedPhotoIds.length > 0) {
+          let addedDeleted = false;
+          data.deletedPhotoIds.forEach((pid) => {
+            if (pid && !deletedPhotoIds.has(pid)) {
+              deletedPhotoIds.add(pid);
+              addedDeleted = true;
+              deletePhotoRecordFromDB(pid);
+            }
+          });
+          if (addedDeleted) {
+            localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
+            hasUpdated = true;
+          }
+        }
         if (data.dayMemos && typeof data.dayMemos === 'object') {
           dayMemos = data.dayMemos;
           localStorage.setItem('jp2027_day_memos', JSON.stringify(dayMemos));
@@ -919,7 +935,8 @@
           const mergedMap = {};
           const allKeys = new Set([...Object.keys(eventPhotosMap), ...Object.keys(data.eventPhotosMap)]);
           allKeys.forEach((k) => {
-            const localList = Array.isArray(eventPhotosMap[k]) ? eventPhotosMap[k] : [];
+            const localList = (Array.isArray(eventPhotosMap[k]) ? eventPhotosMap[k] : [])
+              .filter((lp) => !deletedPhotoIds.has(lp.id));
             const cloudList = (Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : [])
               .filter((cp) => !deletedPhotoIds.has(cp.id));
             const localById = new Map(localList.map((p) => [p.id, p]));
