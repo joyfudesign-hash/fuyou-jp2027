@@ -799,7 +799,7 @@
     let isUploadingPhotoQueue = false;
     let deletingPhotoIds = new Set();
     let remoteDeletingPhotoIds = new Set();
-    let remoteUploadingCounts = {};
+    let remoteUploadingPhotoIds = {};
     let deletedPhotoIds = new Set(JSON.parse(localStorage.getItem('jp2027_deleted_photo_ids') || '[]'));
     let lastPhotoDeleteTime = 0;
     let lightboxContext = null;
@@ -860,19 +860,19 @@
 
     function buildCloudPayload() {
       const activeIds = [];
-      const uploadingCounts = {};
+      const uploadingIdsByEvent = {};
       Object.entries(eventPhotosMap).forEach(([k, arr]) => {
         if (Array.isArray(arr)) {
-          let upCnt = 0;
+          const upIds = [];
           arr.forEach((p) => {
             if (!p || !p.id || deletedPhotoIds.has(p.id)) return;
             if (p.isUploading) {
-              upCnt++;
+              upIds.push(p.id);
             } else {
               activeIds.push(p.id);
             }
           });
-          if (upCnt > 0) uploadingCounts[k] = upCnt;
+          if (upIds.length > 0) uploadingIdsByEvent[k] = upIds;
         }
       });
       const winnerMeta = {};
@@ -892,7 +892,7 @@
         ...eventAiWinners,
         __activePhotoIds: activeIds,
         __activeSyncedAt: Date.now(),
-        __uploadingCounts: uploadingCounts,
+        __uploadingPhotoIds: uploadingIdsByEvent,
         __deletingIds: Array.from(deletingPhotoIds),
         __winnerMeta: winnerMeta
       };
@@ -982,8 +982,8 @@
             cloudActiveSet = new Set(data.eventAiWinners.__activePhotoIds);
             cloudActiveSyncedAt = Number(data.eventAiWinners.__activeSyncedAt || 0);
           }
-          remoteUploadingCounts = (data.eventAiWinners.__uploadingCounts && typeof data.eventAiWinners.__uploadingCounts === 'object')
-            ? data.eventAiWinners.__uploadingCounts
+          remoteUploadingPhotoIds = (data.eventAiWinners.__uploadingPhotoIds && typeof data.eventAiWinners.__uploadingPhotoIds === 'object')
+            ? data.eventAiWinners.__uploadingPhotoIds
             : {};
           remoteDeletingPhotoIds = new Set(Array.isArray(data.eventAiWinners.__deletingIds) ? data.eventAiWinners.__deletingIds : []);
           cloudWinnerMeta = (data.eventAiWinners.__winnerMeta && typeof data.eventAiWinners.__winnerMeta === 'object')
@@ -992,7 +992,7 @@
           const cleanWinners = { ...data.eventAiWinners };
           delete cleanWinners.__activePhotoIds;
           delete cleanWinners.__activeSyncedAt;
-          delete cleanWinners.__uploadingCounts;
+          delete cleanWinners.__uploadingPhotoIds;
           delete cleanWinners.__deletingIds;
           delete cleanWinners.__winnerMeta;
           eventAiWinners = { ...eventAiWinners, ...cleanWinners };
@@ -1081,7 +1081,7 @@
       });
       setInterval(() => {
         if (document.visibilityState === 'visible') pullStateFromCloud();
-      }, 1800);
+      }, 1200);
     }
 
     function initThemeToggle() {
@@ -1274,8 +1274,10 @@
       const evFp = data.events.map((_, evIdx) => {
         const k = `day_${data.day}_ev_${evIdx}`;
         const list = eventPhotosMap[k] || [];
-        const remUp = Number(remoteUploadingCounts[k] || 0);
-        return `${eventAiWinners[k] || ''}:ru${remUp}:${list.map((p) => `${p.id}_${p.isUploading ? 1 : 0}_${(deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id)) ? 1 : 0}_${p.aiScore || ''}_${(p.aiReason || '').length}`).join(',')}`;
+        const existingIds = new Set(list.map((p) => p.id));
+        const remIds = (Array.isArray(remoteUploadingPhotoIds[k]) ? remoteUploadingPhotoIds[k] : [])
+          .filter((id) => id && !existingIds.has(id) && !deletedPhotoIds.has(id));
+        return `${eventAiWinners[k] || ''}:ru[${remIds.join(',')}]:${list.map((p) => `${p.id}_${p.isUploading ? 1 : 0}_${(deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id)) ? 1 : 0}_${p.aiScore || ''}_${(p.aiReason || '').length}`).join(',')}`;
       }).join('|');
       return `${data.day}::${dayMemos[`day_${data.day}`] || ''}::${evFp}`;
     }
@@ -1286,18 +1288,20 @@
       const noteKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = eventPhotosMap[noteKey] || [];
       const winnerPhotoId = eventAiWinners[noteKey] || null;
-      const localUploadingCount = photos.filter((p) => p.isUploading).length;
-      const remotePlaceholderCount = localUploadingCount === 0 ? Math.max(0, Number(remoteUploadingCounts[noteKey] || 0)) : 0;
-      const gridSig = `${winnerPhotoId || ''}|rp${remotePlaceholderCount}|` + photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${(deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id)) ? 1 : 0}:${p.aiScore || ''}:${(p.aiReason || '').length}:${p.dataUrl ? p.dataUrl.slice(0, 32) : ''}`).join(',');
+      const existingIds = new Set(photos.map((p) => p.id));
+      // 僅針對「尚未出現在本機清單中的 photoId」顯示灰底佔位，一旦真實照片抵達即精準取代，絕不右移多一格
+      const pendingRemoteIds = (Array.isArray(remoteUploadingPhotoIds[noteKey]) ? remoteUploadingPhotoIds[noteKey] : [])
+        .filter((id) => id && !existingIds.has(id) && !deletedPhotoIds.has(id));
+      const gridSig = `${winnerPhotoId || ''}|rp[${pendingRemoteIds.join(',')}]|` + photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${(deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id)) ? 1 : 0}:${p.aiScore || ''}:${(p.aiReason || '').length}:${p.dataUrl ? p.dataUrl.slice(0, 32) : ''}`).join(',');
       if (gridContainer.dataset.sig === gridSig) return;
       gridContainer.dataset.sig = gridSig;
 
-      if (photos.length === 0 && remotePlaceholderCount === 0) {
+      if (photos.length === 0 && pendingRemoteIds.length === 0) {
         gridContainer.innerHTML = '';
         return;
       }
 
-      const remotePlaceholdersHtml = Array.from({ length: remotePlaceholderCount }).map(() => `
+      const remotePlaceholdersHtml = pendingRemoteIds.map(() => `
         <div class="relative aspect-[4/3] rounded-xl border border-[#DFD5C7] bg-[#E5DDD2] dark:bg-[#233756] overflow-hidden shadow-xs">
           <div class="absolute inset-0 flex flex-col items-center justify-center text-inkLight pointer-events-none">
             <i class="fa-solid fa-cloud-arrow-up fa-bounce text-xs mb-1 text-terracotta"></i>
@@ -2056,7 +2060,7 @@
         new Promise((resolve) => setTimeout(resolve, 650))
       ]);
 
-      deletingPhotoIds.delete(photoId);
+      // 本機先移除已刪除項以維持流暢手感，但雲端 __deletingIds 訊號保留 2.4 秒讓另一支手機看得見「同步刪除中」
       eventPhotosMap[eventKey] = (eventPhotosMap[eventKey] || []).filter((p) => p.id !== photoId);
 
       if (eventAiWinners[eventKey] === photoId) {
@@ -2070,7 +2074,10 @@
       if (lightboxContext) {
         renderPhotoLightboxContent();
       }
-      scheduleCloudPush(true);
+      setTimeout(() => {
+        deletingPhotoIds.delete(photoId);
+        scheduleCloudPush(true);
+      }, 2200);
     }
 
     function renderPhotoLightboxContent() {
