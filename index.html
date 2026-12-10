@@ -852,10 +852,23 @@
     }
 
     function buildCloudPayload() {
+      const activeIds = [];
+      Object.values(eventPhotosMap).forEach((arr) => {
+        if (Array.isArray(arr)) {
+          arr.forEach((p) => {
+            if (p && p.id && !deletedPhotoIds.has(p.id)) activeIds.push(p.id);
+          });
+        }
+      });
+      const syncedWinners = {
+        ...eventAiWinners,
+        __activePhotoIds: activeIds,
+        __activeSyncedAt: Date.now()
+      };
       return {
         dayMemos,
         checklistItems,
-        eventAiWinners,
+        eventAiWinners: syncedWinners,
         deletedPhotoIds: Array.from(deletedPhotoIds),
         updatedAt: Date.now()
       };
@@ -901,6 +914,7 @@
 
         isPullingCloud = true;
         let hasUpdated = false;
+        let cloudActiveSet = null;
 
         if (Array.isArray(data.deletedPhotoIds) && data.deletedPhotoIds.length > 0) {
           let addedDeleted = false;
@@ -927,20 +941,34 @@
           hasUpdated = true;
         }
         if (data.eventAiWinners && typeof data.eventAiWinners === 'object') {
-          eventAiWinners = { ...eventAiWinners, ...data.eventAiWinners };
+          if (Array.isArray(data.eventAiWinners.__activePhotoIds)) {
+            cloudActiveSet = new Set(data.eventAiWinners.__activePhotoIds);
+          }
+          const cleanWinners = { ...data.eventAiWinners };
+          delete cleanWinners.__activePhotoIds;
+          delete cleanWinners.__activeSyncedAt;
+          eventAiWinners = { ...eventAiWinners, ...cleanWinners };
           localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
           hasUpdated = true;
         }
         if (data.eventPhotosMap && typeof data.eventPhotosMap === 'object') {
+          const isAllowedPhoto = (p) => {
+            if (!p || !p.id || deletedPhotoIds.has(p.id)) return false;
+            if (p.isUploading) return true;
+            if (cloudActiveSet && !cloudActiveSet.has(p.id)) {
+              deletedPhotoIds.add(p.id);
+              deletePhotoRecordFromDB(p.id);
+              return false;
+            }
+            return true;
+          };
           const mergedMap = {};
           const allKeys = new Set([...Object.keys(eventPhotosMap), ...Object.keys(data.eventPhotosMap)]);
           allKeys.forEach((k) => {
-            const localList = (Array.isArray(eventPhotosMap[k]) ? eventPhotosMap[k] : [])
-              .filter((lp) => !deletedPhotoIds.has(lp.id));
-            const cloudList = (Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : [])
-              .filter((cp) => !deletedPhotoIds.has(cp.id));
+            const localList = (Array.isArray(eventPhotosMap[k]) ? eventPhotosMap[k] : []).filter(isAllowedPhoto);
+            const cloudList = (Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : []).filter(isAllowedPhoto);
             const localById = new Map(localList.map((p) => [p.id, p]));
-            const localPending = localList.filter((p) => p.isUploading && !deletedPhotoIds.has(p.id));
+            const localPending = localList.filter((p) => p.isUploading);
             const cloudIds = new Set(cloudList.map((p) => p.id));
             const activeWinnerId = eventAiWinners[k] || data.eventAiWinners?.[k] || null;
 
@@ -969,6 +997,7 @@
               ...localPending.filter((p) => !cloudIds.has(p.id))
             ];
           });
+          localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
           eventPhotosMap = mergedMap;
           hasUpdated = true;
         }
