@@ -1459,6 +1459,8 @@
     let isUploadingPhotoQueue = false;
     let deletedPhotoIds = new Set(JSON.parse(localStorage.getItem('jp2027_deleted_photo_ids') || '[]'));
     let deletingPhotoIds = new Set();
+    const comparePhotos = (a,b) => (Number(a.createdAt)||0)-(Number(b.createdAt)||0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    const uniquePhotos = list => [...new Map(list.filter(p => p && p.id).map(p => [p.id,p])).values()].sort(comparePhotos);
     let remoteUploadingMap = {}; // { eventKey: [ { photoId, ts } ] }
     let remoteDeletingPhotoIds = new Set();
     let lightboxContext = null;
@@ -1584,7 +1586,12 @@
         });
         if (!res.ok) return;
         const data = await res.json();
-        if (!data || typeof data !== 'object') return;
+        if (!data || typeof data !== 'object' || data.error || data.status === 'error') return;
+        if (Array.isArray(data.deletedPhotoIds)) {
+          for (const id of data.deletedPhotoIds) deletingPhotoIds.delete(id);
+          deletedPhotoIds = new Set([...data.deletedPhotoIds, ...deletingPhotoIds]);
+          localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify([...deletedPhotoIds]));
+        }
 
         const now = Date.now();
         const incomingWinners = (data.eventAiWinners && typeof data.eventAiWinners === 'object') ? data.eventAiWinners : {};
@@ -1646,9 +1653,12 @@
 
         // 3. 同步冠軍 ID 與 __winnerMeta（包含評比分數與評語文字）
         const mergedWinners = { ...eventAiWinners };
-        let winnersChanged = false;
+        for (const k of Object.keys(mergedWinners)) {
+          if (!k.startsWith("__") && deletedPhotoIds.has(mergedWinners[k])) { delete mergedWinners[k]; if (mergedWinners.__winnerMeta) delete mergedWinners.__winnerMeta[k]; }
+        }
+        let winnersChanged = JSON.stringify(mergedWinners) !== JSON.stringify(eventAiWinners);
         Object.entries(incomingWinners).forEach(([k, val]) => {
-          if (!k.startsWith('__') && val && mergedWinners[k] !== val) {
+          if (!k.startsWith('__') && val && !deletedPhotoIds.has(val) && mergedWinners[k] !== val) {
             mergedWinners[k] = val;
             winnersChanged = true;
           }
@@ -1657,7 +1667,7 @@
           if (!mergedWinners.__winnerMeta) mergedWinners.__winnerMeta = {};
           Object.entries(winnerMeta).forEach(([k, meta]) => {
             const localMeta = mergedWinners.__winnerMeta[k];
-            if (meta && (!localMeta || (meta.evaluatedAt || 0) >= (localMeta.evaluatedAt || 0))) {
+            if (meta && !deletedPhotoIds.has(meta.id) && (!localMeta || (meta.evaluatedAt || 0) >= (localMeta.evaluatedAt || 0))) {
               if (JSON.stringify(localMeta) !== JSON.stringify(meta)) {
                 mergedWinners.__winnerMeta[k] = meta;
                 if (meta.id) mergedWinners[k] = meta.id;
@@ -1679,8 +1689,8 @@
 
           allKeys.forEach((k) => {
             const localList = Array.isArray(eventPhotosMap[k]) ? eventPhotosMap[k] : [];
-            const cloudList = (Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : [])
-              .filter((cp) => cp && cp.id && !deletedPhotoIds.has(cp.id));
+            const cloudList = uniquePhotos(Array.isArray(data.eventPhotosMap[k]) ? data.eventPhotosMap[k] : [])
+              .filter((cp) => !deletedPhotoIds.has(cp.id));
 
             const localById = new Map(localList.map((p) => [p.id, p]));
             const cloudIds = new Set(cloudList.map((p) => p.id));
@@ -1689,6 +1699,9 @@
 
             const mergedCloud = cloudList.map((cp) => {
               const lp = localById.get(cp.id);
+              if (lp && (lp.isUploading || lp.uploadFailed)) {
+                savePhotoRecordToDB({...cp, isUploading:false, uploadFailed:false});
+              }
               const isWinner = Boolean(activeWinnerId && cp.id === activeWinnerId);
               const syncedScore = isWinner && kMeta && typeof kMeta.score === 'number'
                 ? kMeta.score
@@ -1712,11 +1725,11 @@
             const localUnmerged = localList.filter((lp) => {
               if (!lp || !lp.id || deletedPhotoIds.has(lp.id) || cloudIds.has(lp.id)) return false;
               if (lp.isUploading) return true;
-              if (lp.uploadedAt && (now - lp.uploadedAt < 15000)) return true;
+              if (lp.uploadFailed) return true;
               return false;
             });
 
-            const combined = [...mergedCloud, ...localUnmerged].sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            const combined = uniquePhotos([...localUnmerged, ...mergedCloud]);
             mergedMap[k] = combined;
           });
 
@@ -1737,8 +1750,8 @@
             )
           );
 
+          eventPhotosMap = mergedMap;
           if (prevPhotosSig !== nextPhotosSig) {
-            eventPhotosMap = mergedMap;
             hasUpdated = true;
           }
         }
@@ -2431,7 +2444,7 @@
       const noteKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = (eventPhotosMap[noteKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
       const existingIds = new Set(photos.map((p) => p.id));
-      const remotePlaceholders = (remoteUploadingMap[noteKey] || []).filter((rp) => !existingIds.has(rp.photoId));
+      const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
       const winnerPhotoId = eventAiWinners[noteKey] || null;
 
       if (photos.length === 0 && remotePlaceholders.length === 0) return '';
@@ -2449,7 +2462,7 @@
             <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" loading="lazy"
               onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';if('${photo.fileId || ''}')this.src='https://drive.google.com/thumbnail?id=${photo.fileId || ''}&sz=w1000';}"
               class="w-full h-full object-cover rounded-[10px] ${isDeleting ? 'grayscale' : ''}" />
-            ${photo.isUploading ? `
+            ${photo.uploadFailed ? `<div class="absolute inset-0 rounded-[10px] bg-black/45 text-white flex items-center justify-center text-[10px] font-bold pointer-events-none">尚未確認上傳</div>` : photo.isUploading ? `
               <div class="absolute inset-0 rounded-[10px] bg-black/45 backdrop-blur-[1px] text-white flex flex-col items-center justify-center gap-1 text-[10px] font-bold pointer-events-none">
                 <i class="fa-solid fa-cloud-arrow-up fa-bounce text-xs"></i>
                 <span>同步上傳中</span>
@@ -2511,9 +2524,9 @@
       const noteKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = (eventPhotosMap[noteKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
       const existingIds = new Set(photos.map((p) => p.id));
-      const remotePlaceholders = (remoteUploadingMap[noteKey] || []).filter((rp) => !existingIds.has(rp.photoId));
+      const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
       const winnerPhotoId = eventAiWinners[noteKey] || null;
-      const sig = `${photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
+      const sig = `${photos.map((p) => `${p.id}:${p.dataUrl?.startsWith("blob:") ? "blob" : p.fileId || "local"}:${p.uploadFailed ? 1 : 0}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
 
       const gridWrap = document.getElementById(`photo-grid-${dayNum}-${evIdx}`);
       const badgeEl = document.getElementById(`photo-count-badge-${dayNum}-${evIdx}`);
@@ -2590,7 +2603,7 @@
         const subNotes = eventSubNotes[noteKey] || [];
         const photos = (eventPhotosMap[noteKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
         const existingIds = new Set(photos.map((p) => p.id));
-        const remotePlaceholders = (remoteUploadingMap[noteKey] || []).filter((rp) => !existingIds.has(rp.photoId));
+        const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
         const winnerPhotoId = eventAiWinners[noteKey] || null;
         const initSig = `${photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
 
@@ -2733,7 +2746,7 @@
           req.onsuccess = () => {
             const all = req.result || [];
             eventPhotosMap = {};
-            all.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+            all.sort(comparePhotos);
             all.forEach((item) => {
               if (deletedPhotoIds.has(item.id)) return;
               if (!eventPhotosMap[item.eventKey]) eventPhotosMap[item.eventKey] = [];
@@ -3054,70 +3067,45 @@
       });
     }
 
-    // 確認雲端 JSON 是否已收錄指定 photoId（若因雙機同時上傳併發覆蓋而遺漏，自動補傳一次）
-    async function verifyPhotoInCloudAndRetryIfMissing(record, payload, retryCount = 0) {
-      if (!CLOUD_SYNC_URL || deletedPhotoIds.has(record.id) || retryCount > 2) return;
-      await new Promise((r) => setTimeout(r, 1500 + retryCount * 900));
-      if (deletedPhotoIds.has(record.id)) return;
-
-      try {
-        const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random().toString(36).slice(2)}`, {
-          method: 'GET',
-          cache: 'reload'
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const cloudList = (data && data.eventPhotosMap && Array.isArray(data.eventPhotosMap[record.eventKey]))
-          ? data.eventPhotosMap[record.eventKey]
-          : [];
-        const exists = cloudList.some((p) => p && p.id === record.id);
-        if (!exists && !deletedPhotoIds.has(record.id)) {
-          await fetch(CLOUD_SYNC_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            body: JSON.stringify(payload)
-          });
-          verifyPhotoInCloudAndRetryIfMissing(record, payload, retryCount + 1);
+    // POST is opaque; only a subsequent GET confirms the photo ID.
+    async function confirmPhoto(record, payload) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (deletedPhotoIds.has(record.id)) return null;
+        try { await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors', body:JSON.stringify(payload)}); } catch(e) {}
+        for (let poll = 0; poll < 4; poll++) {
+          await new Promise(r => setTimeout(r, 1000));
+          if (deletedPhotoIds.has(record.id)) return null;
+          try {
+            const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random()}`, {cache:'no-store'});
+            if (!res.ok) continue;
+            const data = await res.json();
+            const found = (data.eventPhotosMap?.[record.eventKey] || []).find(p => p.id === record.id);
+            if (found) return found;
+          } catch(e) {}
         }
-      } catch (e) {}
+      }
+      return null;
     }
-
-    // 循序穩健上傳佇列（每次寫入前微幅隨機錯開，並做雲端寫入驗證，確保雙機同時／跨行程上傳 100% 完整保留）
     async function processPhotoUploadQueue() {
       if (isUploadingPhotoQueue || !CLOUD_SYNC_URL) return;
       isUploadingPhotoQueue = true;
-
       try {
-        while (photoUploadQueue.length > 0) {
-          const task = photoUploadQueue.shift();
-          const { record, payload } = task;
+        while (photoUploadQueue.length) {
+          const {record,payload} = photoUploadQueue.shift();
           if (deletedPhotoIds.has(record.id)) continue;
-
-          // 隨機錯開 80~380ms，避免兩支手機在完全同一毫秒打入 Apps Script 寫入同一 JSON
-          await new Promise((r) => setTimeout(r, 80 + Math.floor(Math.random() * 300)));
-
-          try {
-            await fetch(CLOUD_SYNC_URL, {
-              method: 'POST',
-              mode: 'no-cors',
-              body: JSON.stringify(payload)
-            });
-          } catch (e) {}
-
-          record.isUploading = false;
-          record.uploadedAt = Date.now();
-          await savePhotoRecordToDB(record);
-
-          const [dayPart, evPart] = record.eventKey.replace('day_', '').split('_ev_');
-          renderEventPhotosGrid(Number(dayPart), Number(evPart));
+          const confirmed = await confirmPhoto(record,payload);
+          if (deletedPhotoIds.has(record.id)) continue;
+          const list = eventPhotosMap[record.eventKey] || [];
+          const current = list.find(p => p.id === record.id) || record;
+          const next = {...current, ...(confirmed || {}), isUploading:false, uploadFailed:!confirmed};
+          eventPhotosMap[record.eventKey] = uniquePhotos([...list.filter(p => p.id !== record.id),next]);
+          await savePhotoRecordToDB(next);
+          const [dayPart,evPart] = record.eventKey.replace('day_','').split('_ev_');
+          renderEventPhotosGrid(Number(dayPart),Number(evPart));
           pushStateToCloud(true);
-
-          // 背景驗證雲端 JSON 確實收錄該張照片，若因另一支手機併發寫入被蓋掉則自動補傳
-          verifyPhotoInCloudAndRetryIfMissing(record, payload, 0);
+          if (!confirmed) console.warn('Photo upload not confirmed:',record.id);
         }
-      } finally {
-        isUploadingPhotoQueue = false;
-      }
+      } finally { isUploadingPhotoQueue = false; }
     }
 
     function initPhotoUploader() {
@@ -3164,6 +3152,8 @@
           try {
             const processed = await processAndAnalyzeImageFile(file);
             record.dataUrl = processed.dataUrl;
+            const liveRecord = (eventPhotosMap[eventKey] || []).find(p => p.id === record.id);
+            if (liveRecord) liveRecord.dataUrl = processed.dataUrl;
             URL.revokeObjectURL(quickPreviewUrl);
             await savePhotoRecordToDB(record);
             renderEventPhotosGrid(dayNum, evIdx);
@@ -4566,7 +4556,7 @@
       }
 
       await new Promise((resolve) => setTimeout(resolve, 750));
-      deletingPhotoIds.delete(photoId);
+      if (!CLOUD_SYNC_URL) deletingPhotoIds.delete(photoId);
       eventPhotosMap[eventKey] = (eventPhotosMap[eventKey] || []).filter((p) => p.id !== photoId);
       renderEventPhotosGrid(dayNum, evIdx);
       await deletePhotoRecordFromDB(photoId);
