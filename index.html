@@ -1518,7 +1518,7 @@
       Object.entries(eventPhotosMap).forEach(([evKey, list]) => {
         (list || []).forEach((p) => {
           if (p.isUploading && !deletedPhotoIds.has(p.id)) {
-            myUploading.push({ eventKey: evKey, photoId: p.id, ts: now });
+            myUploading.push({ eventKey: evKey, photoId: p.id, createdAt: p.createdAt, ts: now });
           }
         });
       });
@@ -1602,7 +1602,7 @@
         Object.entries(incomingWinners).forEach(([k, val]) => {
           if (k.startsWith('__up_') && k !== `__up_${DEVICE_ID}` && Array.isArray(val)) {
             val.forEach((item) => {
-              if (item && item.eventKey && item.photoId && (now - (item.ts || 0) < 20000)) {
+              if (item && item.eventKey && item.photoId && (now - (item.ts || 0) < 120000)) {
                 if (!nextRemoteUploading[item.eventKey]) nextRemoteUploading[item.eventKey] = [];
                 nextRemoteUploading[item.eventKey].push(item);
               }
@@ -2449,17 +2449,17 @@
 
       if (photos.length === 0 && remotePlaceholders.length === 0) return '';
 
-      const realCardsHtml = photos.map((photo, pIdx) => {
+      const realCards = photos.map((photo, pIdx) => {
         const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
         const isDeleting = deletingPhotoIds.has(photo.id) || remoteDeletingPhotoIds.has(photo.id);
         return `
-          <div onclick="${isDeleting ? '' : `openPhotoLightbox(${dayNum}, ${evIdx}, ${pIdx})`}"
+          <div data-photo-key="${photo.id}" onclick="${isDeleting ? '' : `openPhotoLightbox(${dayNum}, ${evIdx}, ${pIdx})`}"
             class="relative aspect-[4/3] rounded-xl transition ${isDeleting ? 'cursor-wait opacity-75' : 'cursor-pointer active:scale-95'} ${
               isWinner
                 ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
                 : 'border border-[#DFD5C7] shadow-xs'
             } bg-paperDark">
-            <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" loading="lazy"
+            <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" decoding="async"
               onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';if('${photo.fileId || ''}')this.src='https://drive.google.com/thumbnail?id=${photo.fileId || ''}&sz=w1000';}"
               class="w-full h-full object-cover rounded-[10px] ${isDeleting ? 'grayscale' : ''}" />
             ${photo.uploadFailed ? `<div class="absolute inset-0 rounded-[10px] bg-black/45 text-white flex items-center justify-center text-[10px] font-bold pointer-events-none">尚未確認上傳</div>` : photo.isUploading ? `
@@ -2508,16 +2508,21 @@
             ` : ''}
           </div>
         `;
-      }).join('');
+      });
 
-      const placeholderCardsHtml = remotePlaceholders.map(() => `
-        <div class="relative aspect-[4/3] rounded-xl border border-dashed border-[#C8B59E] bg-paperDark/90 flex flex-col items-center justify-center gap-1 text-inkLight text-[10px] font-bold animate-pulse">
+      const placeholderCards = remotePlaceholders.map(rp => `
+        <div data-photo-key="${rp.photoId}" class="relative aspect-[4/3] rounded-xl border border-dashed border-[#C8B59E] bg-paperDark/90 flex flex-col items-center justify-center gap-1 text-inkLight text-[10px] font-bold animate-pulse">
           <i class="fa-solid fa-cloud-arrow-down text-sm text-terracotta"></i>
           <span>同步上傳中</span>
         </div>
-      `).join('');
-
-      return `<div class="grid grid-cols-3 gap-2 mb-3">${realCardsHtml}${placeholderCardsHtml}</div>`;
+      `);
+      const slots = photos.map((p,i) => ({id:p.id, createdAt:p.createdAt, html:realCards[i]}));
+      remotePlaceholders.forEach((p,i) => {
+        const match = /^photo_(\d+)_(\d+)_/.exec(p.photoId);
+        slots.push({id:p.photoId, createdAt:p.createdAt || (match ? Number(match[1])+Number(match[2]) : p.ts), html:placeholderCards[i]});
+      });
+      slots.sort(comparePhotos);
+      return `<div class="grid grid-cols-3 gap-2 mb-3">${slots.map(p=>p.html).join('')}</div>`;
     }
 
     function renderEventPhotosGrid(dayNum, evIdx) {
@@ -2526,7 +2531,7 @@
       const existingIds = new Set(photos.map((p) => p.id));
       const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
       const winnerPhotoId = eventAiWinners[noteKey] || null;
-      const sig = `${photos.map((p) => `${p.id}:${p.dataUrl?.startsWith("blob:") ? "blob" : p.fileId || "local"}:${p.uploadFailed ? 1 : 0}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
+      const sig = `${photos.map((p) => `${p.id}:${p.dataUrl?.startsWith("blob:") ? "blob" : p.dataUrl?.startsWith("data:") ? "data" : p.fileId || "local"}:${p.uploadFailed ? 1 : 0}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
 
       const gridWrap = document.getElementById(`photo-grid-${dayNum}-${evIdx}`);
       const badgeEl = document.getElementById(`photo-count-badge-${dayNum}-${evIdx}`);
@@ -2542,7 +2547,47 @@
 
       if (gridWrap && gridWrap.dataset.sig !== sig) {
         gridWrap.dataset.sig = sig;
-        gridWrap.innerHTML = buildEventPhotosGridHtml(dayNum, evIdx);
+        const template = document.createElement('template');
+        template.innerHTML = buildEventPhotosGridHtml(dayNum, evIdx);
+        const desired = template.content.firstElementChild;
+        if (!desired) { gridWrap.replaceChildren(); return; }
+        let grid = gridWrap.firstElementChild;
+        if (!grid) { gridWrap.append(desired); return; }
+        const old = new Map(Array.from(grid.children).map(el => [el.dataset.photoKey, el]));
+        Array.from(desired.children).forEach((fresh, i) => {
+          let node = old.get(fresh.dataset.photoKey);
+          if (node) {
+            old.delete(fresh.dataset.photoKey);
+            if (node.outerHTML === fresh.outerHTML) {
+              if (grid.children[i] !== node) grid.insertBefore(node, grid.children[i] || null);
+              return;
+            }
+            const oldImg = node.querySelector('img');
+            const newImg = fresh.querySelector('img');
+            if (!oldImg && newImg) {
+              const cover = node.cloneNode(true);
+              cover.removeAttribute('data-photo-key');
+              cover.classList.add('absolute','inset-0','z-[1]','pointer-events-none');
+              cover.classList.remove('relative');
+              cover.dataset.loadingCover = '1';
+              fresh.append(cover);
+              const reveal = () => cover.remove();
+              newImg.addEventListener('load', reveal, {once:true});
+              if (newImg.complete && newImg.naturalWidth) reveal();
+            }
+            if (oldImg && newImg && (oldImg.getAttribute('src') === newImg.getAttribute('src') || oldImg.dataset.fb === '1' && oldImg.getAttribute('onerror') === newImg.getAttribute('onerror'))) {
+              oldImg.className = newImg.className;
+              oldImg.alt = newImg.alt;
+              newImg.replaceWith(oldImg);
+              const cover = node.querySelector('[data-loading-cover]');
+              if (cover) fresh.append(cover);
+            }
+            // Keep unchanged cards (and their animation) intact.
+            node.replaceWith(fresh); node = fresh;
+          } else node = fresh;
+          if (grid.children[i] !== node) grid.insertBefore(node, grid.children[i] || null);
+        });
+        old.forEach(el => el.remove());
       }
     }
 
@@ -3142,21 +3187,29 @@
           batchRecords.push({ file, record, quickPreviewUrl });
         });
 
+        eventPhotosMap[eventKey] = uniquePhotos(eventPhotosMap[eventKey]);
         renderEventPhotosGrid(dayNum, evIdx);
         pushStateToCloud(true);
 
+        // 先讓瀏覽器有機會繪製預覽，再開始壓縮。
+        await new Promise(resolve => {
+          if (document.visibilityState !== 'visible') return resolve();
+          const timer = setTimeout(resolve, 100);
+          requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
+        });
         // 第二步：壓縮轉檔並放入循序上傳佇列
         for (let i = 0; i < batchRecords.length; i++) {
           const { file, record, quickPreviewUrl } = batchRecords[i];
-          if (deletedPhotoIds.has(record.id)) continue;
+          if (deletedPhotoIds.has(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
           try {
-            const processed = await processAndAnalyzeImageFile(file);
+            const processed = await processAndAnalyzeImageFile(file, quickPreviewUrl);
+            if (deletedPhotoIds.has(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
             record.dataUrl = processed.dataUrl;
             const liveRecord = (eventPhotosMap[eventKey] || []).find(p => p.id === record.id);
             if (liveRecord) liveRecord.dataUrl = processed.dataUrl;
+            renderEventPhotosGrid(dayNum, evIdx);
             URL.revokeObjectURL(quickPreviewUrl);
             await savePhotoRecordToDB(record);
-            renderEventPhotosGrid(dayNum, evIdx);
 
             if (CLOUD_SYNC_URL) {
               const base64Data = processed.dataUrl.split(',')[1] || '';
@@ -3179,7 +3232,11 @@
             }
           } catch (err) {
             record.isUploading = false;
+            record.uploadFailed = true;
+            const live = (eventPhotosMap[eventKey] || []).find(p => p.id === record.id);
+            if (live) { live.isUploading = false; live.uploadFailed = true; }
             renderEventPhotosGrid(dayNum, evIdx);
+            pushStateToCloud(true);
           }
         }
       });
@@ -4348,41 +4405,28 @@
     }
 
     // ==================== 照片壓縮、大圖燈箱與連續刪除邏輯 ====================
-    function processAndAnalyzeImageFile(file) {
+    function processAndAnalyzeImageFile(file, previewUrl) {
       return new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = (ev) => {
-          const img = new Image();
-          img.onload = () => {
-            try {
-              const maxSide = 1280;
-              let w = img.width;
-              let h = img.height;
-              if (w > maxSide || h > maxSide) {
-                if (w >= h) {
-                  h = Math.round((h * maxSide) / w);
-                  w = maxSide;
-                } else {
-                  w = Math.round((w * maxSide) / h);
-                  h = maxSide;
-                }
-              }
-              const canvas = document.createElement('canvas');
-              canvas.width = w;
-              canvas.height = h;
-              const ctx = canvas.getContext('2d');
-              ctx.drawImage(img, 0, 0, w, h);
-              const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
-              resolve({ dataUrl });
-            } catch (err) {
-              reject(err);
-            }
-          };
-          img.onerror = reject;
-          img.src = ev.target.result;
+        const img = new Image();
+        img.onload = () => {
+          try {
+            const scale = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+            canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+            canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob(blob => {
+              canvas.width = canvas.height = 0;
+              if (!blob) return reject(new Error('JPEG encoding failed'));
+              const reader = new FileReader();
+              reader.onload = () => resolve({dataUrl: reader.result});
+              reader.onerror = reject;
+              reader.readAsDataURL(blob);
+            }, 'image/jpeg', 0.82);
+          } catch (err) { reject(err); }
         };
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
+        img.onerror = reject;
+        img.src = previewUrl;
       });
     }
 
