@@ -1459,6 +1459,10 @@
     let isUploadingPhotoQueue = false;
     let deletedPhotoIds = new Set(JSON.parse(localStorage.getItem('jp2027_deleted_photo_ids') || '[]'));
     let deletingPhotoIds = new Set();
+    const photoDeleteQueue = [];
+    let isProcessingDeletes = false;
+    const isPhotoUnavailable = id => deletedPhotoIds.has(id) || deletingPhotoIds.has(id);
+    const deleteDelay = ms => new Promise(resolve => setTimeout(resolve, ms));
     const comparePhotos = (a,b) => (Number(a.createdAt)||0)-(Number(b.createdAt)||0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     const uniquePhotos = list => [...new Map(list.filter(p => p && p.id).map(p => [p.id,p])).values()].sort(comparePhotos);
     let remoteUploadingMap = {}; // { eventKey: [ { photoId, ts } ] }
@@ -1517,7 +1521,7 @@
       const myUploading = [];
       Object.entries(eventPhotosMap).forEach(([evKey, list]) => {
         (list || []).forEach((p) => {
-          if (p.isUploading && !deletedPhotoIds.has(p.id)) {
+          if (p.isUploading && !isPhotoUnavailable(p.id)) {
             myUploading.push({ eventKey: evKey, photoId: p.id, createdAt: p.createdAt, ts: now });
           }
         });
@@ -1555,7 +1559,13 @@
       }, 280);
     }
 
-    async function pushStateToCloud(force = false) {
+    let cloudPushChain = Promise.resolve();
+    function pushStateToCloud(force = false) {
+      const next = cloudPushChain.then(() => sendCloudState(force));
+      cloudPushChain = next.catch(() => {});
+      return next;
+    }
+    async function sendCloudState(force = false) {
       if (!CLOUD_SYNC_URL) return;
       const payload = buildCloudPayload();
       const snapshot = JSON.stringify({
@@ -1588,8 +1598,7 @@
         const data = await res.json();
         if (!data || typeof data !== 'object' || data.error || data.status === 'error') return;
         if (Array.isArray(data.deletedPhotoIds)) {
-          for (const id of data.deletedPhotoIds) deletingPhotoIds.delete(id);
-          deletedPhotoIds = new Set([...data.deletedPhotoIds, ...deletingPhotoIds]);
+          deletedPhotoIds = new Set(data.deletedPhotoIds);
           localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify([...deletedPhotoIds]));
         }
 
@@ -1615,7 +1624,7 @@
         Object.entries(incomingWinners).forEach(([k, val]) => {
           if (k.startsWith('__del_') && k !== `__del_${DEVICE_ID}` && Array.isArray(val)) {
             val.forEach((item) => {
-              if (item && item.photoId && (now - (item.ts || 0) < 12000)) {
+              if (item && item.photoId && (now - (item.ts || 0) < 120000)) {
                 nextRemoteDeleting.add(item.photoId);
               }
             });
@@ -1724,6 +1733,7 @@
             // 保留本機尚在排隊上傳中、或剛剛傳完 15 秒內尚未出現在雲端 JSON 的新照片
             const localUnmerged = localList.filter((lp) => {
               if (!lp || !lp.id || deletedPhotoIds.has(lp.id) || cloudIds.has(lp.id)) return false;
+              if (deletingPhotoIds.has(lp.id)) return true;
               if (lp.isUploading) return true;
               if (lp.uploadFailed) return true;
               return false;
@@ -2453,7 +2463,7 @@
         const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
         const isDeleting = deletingPhotoIds.has(photo.id) || remoteDeletingPhotoIds.has(photo.id);
         return `
-          <div data-photo-key="${photo.id}" onclick="${isDeleting ? '' : `openPhotoLightbox(${dayNum}, ${evIdx}, ${pIdx})`}"
+          <div data-photo-key="${photo.id}" onclick="${isDeleting ? '' : `openPhotoLightbox(${dayNum}, ${evIdx}, ${photos.slice(0,pIdx).filter(p => !isPhotoUnavailable(p.id)).length})`}"
             class="relative aspect-[4/3] rounded-xl transition ${isDeleting ? 'cursor-wait opacity-75' : 'cursor-pointer active:scale-95'} ${
               isWinner
                 ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
@@ -3115,11 +3125,11 @@
     // POST is opaque; only a subsequent GET confirms the photo ID.
     async function confirmPhoto(record, payload) {
       for (let attempt = 0; attempt < 3; attempt++) {
-        if (deletedPhotoIds.has(record.id)) return null;
+        if (isPhotoUnavailable(record.id)) return null;
         try { await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors', body:JSON.stringify(payload)}); } catch(e) {}
         for (let poll = 0; poll < 4; poll++) {
           await new Promise(r => setTimeout(r, 1000));
-          if (deletedPhotoIds.has(record.id)) return null;
+          if (isPhotoUnavailable(record.id)) return null;
           try {
             const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random()}`, {cache:'no-store'});
             if (!res.ok) continue;
@@ -3137,9 +3147,9 @@
       try {
         while (photoUploadQueue.length) {
           const {record,payload} = photoUploadQueue.shift();
-          if (deletedPhotoIds.has(record.id)) continue;
+          if (isPhotoUnavailable(record.id)) continue;
           const confirmed = await confirmPhoto(record,payload);
-          if (deletedPhotoIds.has(record.id)) continue;
+          if (isPhotoUnavailable(record.id)) continue;
           const list = eventPhotosMap[record.eventKey] || [];
           const current = list.find(p => p.id === record.id) || record;
           const next = {...current, ...(confirmed || {}), isUploading:false, uploadFailed:!confirmed};
@@ -3200,10 +3210,10 @@
         // 第二步：壓縮轉檔並放入循序上傳佇列
         for (let i = 0; i < batchRecords.length; i++) {
           const { file, record, quickPreviewUrl } = batchRecords[i];
-          if (deletedPhotoIds.has(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
+          if (isPhotoUnavailable(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
           try {
             const processed = await processAndAnalyzeImageFile(file, quickPreviewUrl);
-            if (deletedPhotoIds.has(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
+            if (isPhotoUnavailable(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
             record.dataUrl = processed.dataUrl;
             const liveRecord = (eventPhotosMap[eventKey] || []).find(p => p.id === record.id);
             if (liveRecord) liveRecord.dataUrl = processed.dataUrl;
@@ -3253,7 +3263,7 @@
 
     function handleAiPodiumClick(dayNum, evIdx) {
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
-      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
+      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !isPhotoUnavailable(p.id));
       if (photos.length === 0) {
         triggerEventPhotoUpload(dayNum, evIdx);
         return;
@@ -3264,7 +3274,7 @@
     async function runAiPhotoRanking(dayNum, evIdx) {
       if (isRunningAiRanking) return;
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
-      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
+      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !isPhotoUnavailable(p.id));
       if (photos.length === 0) return;
 
       isRunningAiRanking = true;
@@ -4432,7 +4442,7 @@
 
     function openPhotoLightbox(dayNum, evIdx, photoIdx) {
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
-      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
+      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !isPhotoUnavailable(p.id));
       if (photos.length === 0) return;
       const safeIdx = Math.max(0, Math.min(photoIdx, photos.length - 1));
       lightboxContext = { dayNum, evIdx, photoIdx: safeIdx };
@@ -4461,7 +4471,7 @@
       if (!lightboxContext) return;
       const { dayNum, evIdx, photoIdx } = lightboxContext;
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
-      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
+      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !isPhotoUnavailable(p.id));
       if (photos.length === 0) {
         closePhotoLightbox();
         return;
@@ -4474,7 +4484,7 @@
       if (!lightboxContext) return;
       const { dayNum, evIdx, photoIdx } = lightboxContext;
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
-      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
+      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !isPhotoUnavailable(p.id));
 
       if (photos.length === 0) {
         closePhotoLightbox();
@@ -4546,64 +4556,83 @@
       }
     }
 
+    async function confirmQueuedDelete(job) {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        // Broadcast pending IDs before sending the destructive request.
+        await pushStateToCloud(true);
+        await deleteDelay(1800);
+        try {
+          await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors',
+            body:JSON.stringify({action:'deletePhoto', photoId:job.photoId,
+              eventKey:job.eventKey, fileId:job.fileId})});
+        } catch (err) { console.warn('Delete request:', err); }
+        for (let poll = 0; poll < 4; poll++) {
+          try {
+            const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_d=${Math.random()}`, {cache:'no-store'});
+            if (res.ok) {
+              const state = await res.json();
+              if (Array.isArray(state.deletedPhotoIds) && state.deletedPhotoIds.includes(job.photoId)
+                  && state.eventPhotosMap && !(state.eventPhotosMap[job.eventKey] || []).some(p => p.id === job.photoId)) return true;
+            }
+          } catch (err) { console.warn('Delete confirmation:', err); }
+          await deleteDelay(1000);
+        }
+      }
+      return false;
+    }
+
+    async function processPhotoDeleteQueue() {
+      if (isProcessingDeletes) return;
+      isProcessingDeletes = true;
+      try {
+        while (photoDeleteQueue.length) {
+          const job = photoDeleteQueue[0];
+          let confirmed = !CLOUD_SYNC_URL;
+          try { if (CLOUD_SYNC_URL) confirmed = await confirmQueuedDelete(job); }
+          catch (err) { console.warn('Delete queue:', err); }
+          deletingPhotoIds.delete(job.photoId);
+          if (confirmed) {
+            deletedPhotoIds.add(job.photoId);
+            localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify([...deletedPhotoIds]));
+            eventPhotosMap[job.eventKey] = (eventPhotosMap[job.eventKey] || []).filter(p => p.id !== job.photoId);
+            if (eventAiWinners[job.eventKey] === job.photoId) {
+              delete eventAiWinners[job.eventKey];
+              if (eventAiWinners.__winnerMeta) delete eventAiWinners.__winnerMeta[job.eventKey];
+              localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
+            }
+            try { await deletePhotoRecordFromDB(job.photoId); } catch (err) { console.warn(err); }
+          } else {
+            if (!(eventPhotosMap[job.eventKey] || []).some(p => p.id === job.photoId) && !deletedPhotoIds.has(job.photoId)) {
+              eventPhotosMap[job.eventKey] = uniquePhotos([...(eventPhotosMap[job.eventKey] || []), {...job.photo, isUploading:false, uploadFailed:job.photo.isUploading || job.photo.uploadFailed}]);
+            }
+          }
+          photoDeleteQueue.shift();
+          renderEventPhotosGrid(job.dayNum, job.evIdx);
+          if (lightboxContext) renderPhotoLightboxContent();
+          if (CLOUD_SYNC_URL) await pushStateToCloud(true);
+          if (!confirmed) { await pullStateFromCloud(); window.alert('照片刪除尚未確認，請檢查網路後再試。'); }
+        }
+      } finally { isProcessingDeletes = false; }
+    }
+
     async function deleteEventPhoto(dayNum, evIdx, photoId) {
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
       const list = eventPhotosMap[eventKey] || [];
-      const targetIdx = list.findIndex((p) => p.id === photoId);
-      const targetPhoto = targetIdx > -1 ? list[targetIdx] : null;
-
-      // 標記刪除中與永久刪除名單
-      deletedPhotoIds.add(photoId);
+      const targetPhoto = list.find(p => p.id === photoId);
+      if (!targetPhoto || isPhotoUnavailable(photoId)) return;
       deletingPhotoIds.add(photoId);
-      localStorage.setItem('jp2027_deleted_photo_ids', JSON.stringify(Array.from(deletedPhotoIds)));
-
-      // 先立即廣播 __del_${DEVICE_ID} 訊號給另一支手機顯示「同步刪除中」遮罩
+      photoDeleteQueue.push({dayNum, evIdx, eventKey, photoId, fileId:targetPhoto.fileId || '', photo:targetPhoto});
       renderEventPhotosGrid(dayNum, evIdx);
-      pushStateToCloud(true);
-
-      // 若刪除的是原本第 1 名，同步清除該行程冠軍紀錄
-      if (eventAiWinners[eventKey] === photoId) {
-        delete eventAiWinners[eventKey];
-        if (eventAiWinners.__winnerMeta) {
-          delete eventAiWinners.__winnerMeta[eventKey];
-        }
-        localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
-      }
-
-      // 大圖燈箱內：不退回小圖，立即自動跳到下一張大圖預覽，方便連續刪除照片
       if (lightboxContext && lightboxContext.dayNum === dayNum && lightboxContext.evIdx === evIdx) {
-        const remaining = list.filter((p) => !deletedPhotoIds.has(p.id));
-        if (remaining.length === 0) {
-          closePhotoLightbox();
-        } else {
+        const remaining = list.filter(p => !isPhotoUnavailable(p.id));
+        if (!remaining.length) closePhotoLightbox();
+        else {
           lightboxContext.photoIdx = Math.min(lightboxContext.photoIdx, remaining.length - 1);
           renderPhotoLightboxContent();
         }
       }
-
-      // 錯開 420ms 再送 deletePhoto 真正從雲端刪除檔案與試算表紀錄，避免與 syncState 撞車
-      if (CLOUD_SYNC_URL) {
-        setTimeout(() => {
-          fetch(CLOUD_SYNC_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            keepalive: true,
-            body: JSON.stringify({
-              action: 'deletePhoto',
-              photoId,
-              fileId: targetPhoto?.fileId || '',
-              eventKey,
-              winnerId: eventAiWinners[eventKey] || null
-            })
-          }).catch(() => {});
-        }, 420);
-      }
-
-      await new Promise((resolve) => setTimeout(resolve, 750));
-      if (!CLOUD_SYNC_URL) deletingPhotoIds.delete(photoId);
-      eventPhotosMap[eventKey] = (eventPhotosMap[eventKey] || []).filter((p) => p.id !== photoId);
-      renderEventPhotosGrid(dayNum, evIdx);
-      await deletePhotoRecordFromDB(photoId);
+      if (isProcessingDeletes && CLOUD_SYNC_URL) pushStateToCloud(true);
+      processPhotoDeleteQueue();
     }
 
     // ==================== 行程細節文字註記與行前清單 ====================
