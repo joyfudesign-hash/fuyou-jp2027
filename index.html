@@ -3085,7 +3085,8 @@
           } catch(e) {continue;}
           if(job.status==='error') {
             if ((job.message||'').includes('通行碼錯誤')) { try { localStorage.removeItem(passKey); } catch(e) {} }
-            throw new Error(job.message || '評選失敗');
+            const stageLabels={preflight:'前置檢查',thumbnail:'照片縮圖',model:'模型設定',fetch:'外部連線',http:'Gemini API',parse:'結果解析',save:'雲端儲存'};
+            throw new Error('AI 評選失敗 ['+(stageLabels[job.stage]||'未分類')+']\n'+(job.message || '未收到詳細原因')); 
           }
           if(job.status==='success') {
             try { localStorage.setItem(passKey,pass); } catch(e) {}
