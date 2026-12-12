@@ -1506,6 +1506,7 @@
       initDayMemoBox();
       initPhotoUploader();
       await loadAllPhotosFromDB();
+      await restorePhotoOperations();
       renderDayContent(currentDayIndex);
       renderChecklist();
       initCurrencyConverter();
@@ -1513,6 +1514,7 @@
       initChoiceHelper();
       initBoredGames();
       initCloudSync();
+      initPhotoRecovery();
     }
 
     // ==================== Google Apps Script 家族即時雲端同步 ====================
@@ -2772,6 +2774,110 @@
     const PHOTO_DB_NAME = 'jp2027_trip_photos_db';
     const PHOTO_STORE_NAME = 'event_photos';
 
+    // V8.4: durable operation journal, independent of the photo cache.
+    let operationDBPromise;
+    function openOperationDB() {
+      if (!operationDBPromise) operationDBPromise = new Promise((resolve,reject) => {
+        const req = indexedDB.open('jp2027_photo_operations',1);
+        req.onupgradeneeded = () => req.result.createObjectStore('jobs',{keyPath:'key'});
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      }).catch(e => { operationDBPromise = null; throw e; });
+      return operationDBPromise;
+    }
+    async function operationTransaction(mode,fn) {
+      const db = await openOperationDB();
+      return new Promise((resolve,reject) => {
+        const tx = db.transaction('jobs',mode);
+        const req = fn(tx.objectStore('jobs'));
+        tx.oncomplete = () => resolve(req.result);
+        tx.onabort = tx.onerror = () => reject(tx.error || req.error || new Error('Operation storage failed'));
+      });
+    }
+    const storeOperation = job => operationTransaction('readwrite',s => s.put(job));
+    const removeOperation = key => operationTransaction('readwrite',s => s.delete(key)).catch(console.warn);
+    const pendingPreparation = new Map();
+    let preparingOperations = false;
+    let uploadRetryAt = 0, deleteRetryAt = 0;
+    function photoJob(record) {
+      const [,day,ev] = record.eventKey.match(/^day_(\d+)_ev_(\d+)$/);
+      return {record,payload:{action:'uploadPhoto',photoId:record.id,eventKey:record.eventKey,
+        fileName:`Day${day}_Ev${Number(ev)+1}_${record.id}.jpg`,mimeType:'image/jpeg',
+        base64:record.dataUrl.split(',')[1],createdAt:record.createdAt}};
+    }
+    function renderOperationPhoto(record) {
+      const m = record.eventKey.match(/^day_(\d+)_ev_(\d+)$/);
+      if (m) renderEventPhotosGrid(Number(m[1]),Number(m[2]));
+    }
+    async function restorePhotoOperations() {
+      try {
+        const jobs = await operationTransaction('readonly',s => s.getAll());
+        for (const job of jobs.filter(j=>j.kind==='delete')) {
+          if (deletedPhotoIds.has(job.photoId)) { await removeOperation(job.key); continue; }
+          deletingPhotoIds.add(job.photoId);
+          photoDeleteQueue.push(job);
+          const list = eventPhotosMap[job.eventKey] || [];
+          if (!list.some(p=>p.id===job.photoId) && job.photo?.dataUrl && !job.photo.dataUrl.startsWith('blob:')) eventPhotosMap[job.eventKey]=uniquePhotos([...list,job.photo]);
+        }
+        for (const job of jobs.filter(j=>j.kind==='upload')) {
+          const r = job.record;
+          if (deletedPhotoIds.has(r.id)) { await removeOperation(job.key); continue; }
+          if (deletingPhotoIds.has(r.id)) continue;
+          const list = eventPhotosMap[r.eventKey] || [];
+          const existing = list.find(p=>p.id===r.id);
+          if (existing?.fileId && !existing.isUploading) { await removeOperation(job.key); continue; }
+          r.dataUrl = job.file ? URL.createObjectURL(job.file) : r.dataUrl;
+          r.isUploading = Boolean(CLOUD_SYNC_URL); r.uploadFailed = false;
+          eventPhotosMap[r.eventKey]=uniquePhotos([...list.filter(p=>p.id!==r.id),r]);
+          if (job.file) pendingPreparation.set(r.id,{file:job.file,record:r,quickPreviewUrl:r.dataUrl});
+          else photoUploadQueue.push(photoJob(r));
+        }
+      } catch(e) { console.warn(e); alert('無法讀取未完成的照片操作，請確認瀏覽器本機儲存空間。'); }
+    }
+    function resumePhotoOperations() {
+      if (document.visibilityState !== 'visible' || navigator.onLine === false) return;
+      preparePendingPhotos();
+      processPhotoUploadQueue();
+      processPhotoDeleteQueue();
+    }
+    function initPhotoRecovery() {
+      window.addEventListener('online',()=>{uploadRetryAt=deleteRetryAt=0; resumePhotoOperations();});
+      window.addEventListener('pageshow',resumePhotoOperations);
+      document.addEventListener('visibilitychange',resumePhotoOperations);
+      setInterval(resumePhotoOperations,3000);
+      resumePhotoOperations();
+    }
+    async function preparePendingPhotos() {
+      if (preparingOperations || !pendingPreparation.size) return;
+      preparingOperations=true;
+      try {
+        for (const [id,job] of pendingPreparation) {
+          const {file,record,quickPreviewUrl}=job;
+          if (isPhotoUnavailable(id)) { if (deletedPhotoIds.has(id)) await removeOperation('u:'+id); pendingPreparation.delete(id); URL.revokeObjectURL(quickPreviewUrl); continue; }
+          try {
+            const processed=await processAndAnalyzeImageFile(file,quickPreviewUrl);
+            if (isPhotoUnavailable(id)) { pendingPreparation.delete(id); URL.revokeObjectURL(quickPreviewUrl); continue; }
+            const next={...record,dataUrl:processed.dataUrl};
+            await storeOperation({key:'u:'+id,kind:'upload',record:next});
+            const live=(eventPhotosMap[record.eventKey]||[]).find(p=>p.id===id);
+            if (live) live.dataUrl=next.dataUrl;
+            renderOperationPhoto(next);
+            URL.revokeObjectURL(quickPreviewUrl);
+            await savePhotoRecordToDB(next);
+            pendingPreparation.delete(id);
+            if (CLOUD_SYNC_URL) { photoUploadQueue.push(photoJob(next)); processPhotoUploadQueue(); }
+            else await removeOperation('u:'+id);
+          } catch(e) {
+            console.warn(e); pendingPreparation.delete(id);
+            const live=(eventPhotosMap[record.eventKey]||[]).find(p=>p.id===id);
+            if(live){live.isUploading=false;live.uploadFailed=true;}
+            renderOperationPhoto(record);
+            alert('照片處理未完成，原始操作已保留，請重新開啟網頁重試。');
+          }
+        }
+      } finally { preparingOperations=false; pushStateToCloud(true); }
+    }
+
     function openPhotoDB() {
       return new Promise((resolve, reject) => {
         if (!window.indexedDB) {
@@ -3124,10 +3230,10 @@
 
     // Keep image POSTs sequential; confirm a bounded group using shared GETs.
     async function processPhotoUploadQueue() {
-      if (isUploadingPhotoQueue || !CLOUD_SYNC_URL) return;
+      if (isUploadingPhotoQueue || !CLOUD_SYNC_URL || navigator.onLine === false || Date.now()<uploadRetryAt) return;
       isUploadingPhotoQueue = true;
       try {
-        while (photoUploadQueue.length) {
+        while (photoUploadQueue.length && navigator.onLine !== false) {
           const batch = photoUploadQueue.splice(0, 3).filter(j => !isPhotoUnavailable(j.record.id));
           const confirmed = new Map();
           const active = j => !isPhotoUnavailable(j.record.id) && !confirmed.has(j.record.id);
@@ -3150,19 +3256,21 @@
             }
           }
           for (const {record} of batch) {
-            if (isPhotoUnavailable(record.id)) continue;
+            if (isPhotoUnavailable(record.id)) { if(deletedPhotoIds.has(record.id)) await removeOperation('u:'+record.id); continue; }
             const list = eventPhotosMap[record.eventKey] || [];
             const current = list.find(p => p.id === record.id) || record;
             // A regular sync may already have confirmed this photo.
             const cloud = confirmed.get(record.id) || (current.fileId && !current.isUploading ? current : null);
-            const next = {...current, ...(cloud || {}), dataUrl: current.dataUrl || cloud?.dataUrl, isUploading:false, uploadFailed:!cloud};
+            const next = {...current, ...(cloud || {}), dataUrl: current.dataUrl || cloud?.dataUrl, isUploading:!cloud, uploadFailed:!cloud};
             eventPhotosMap[record.eventKey] = uniquePhotos([...list.filter(p => p.id !== record.id),next]);
             await savePhotoRecordToDB(next);
             const [dayPart,evPart] = record.eventKey.replace('day_','').split('_ev_');
             renderEventPhotosGrid(Number(dayPart),Number(evPart));
-            if (!cloud) console.warn('Photo upload not confirmed:',record.id);
+            if (cloud) await removeOperation('u:'+record.id);
+            else { photoUploadQueue.push(photoJob(record)); uploadRetryAt=Date.now()+15000; console.warn('Photo upload pending:',record.id); }
           }
           pushStateToCloud(true);
+          if(Date.now()<uploadRetryAt) break;
         }
       } finally { isUploadingPhotoQueue = false; }
     }
@@ -3205,54 +3313,19 @@
         renderEventPhotosGrid(dayNum, evIdx);
         pushStateToCloud(true);
 
-        // 先讓瀏覽器有機會繪製預覽，再開始壓縮。
-        await new Promise(resolve => {
-          if (document.visibilityState !== 'visible') return resolve();
-          const timer = setTimeout(resolve, 100);
-          requestAnimationFrame(() => requestAnimationFrame(() => { clearTimeout(timer); resolve(); }));
-        });
-        // 第二步：壓縮轉檔並放入循序上傳佇列
-        for (let i = 0; i < batchRecords.length; i++) {
-          const { file, record, quickPreviewUrl } = batchRecords[i];
-          if (isPhotoUnavailable(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
+        // Commit raw files before compression; blob URLs are never used for recovery.
+        for (const job of batchRecords) {
           try {
-            const processed = await processAndAnalyzeImageFile(file, quickPreviewUrl);
-            if (isPhotoUnavailable(record.id)) { URL.revokeObjectURL(quickPreviewUrl); continue; }
-            record.dataUrl = processed.dataUrl;
-            const liveRecord = (eventPhotosMap[eventKey] || []).find(p => p.id === record.id);
-            if (liveRecord) liveRecord.dataUrl = processed.dataUrl;
-            renderEventPhotosGrid(dayNum, evIdx);
-            URL.revokeObjectURL(quickPreviewUrl);
-            await savePhotoRecordToDB(record);
-
-            if (CLOUD_SYNC_URL) {
-              const base64Data = processed.dataUrl.split(',')[1] || '';
-              photoUploadQueue.push({
-                record,
-                payload: {
-                  action: 'uploadPhoto',
-                  photoId: record.id,
-                  eventKey,
-                  fileName: `Day${dayNum}_Ev${evIdx + 1}_${record.id}.jpg`,
-                  mimeType: 'image/jpeg',
-                  base64: base64Data,
-                  aiScore: null,
-                  aiReason: '',
-                  createdAt: record.createdAt,
-                  winnerId: eventAiWinners[eventKey] || null
-                }
-              });
-              processPhotoUploadQueue();
-            }
-          } catch (err) {
-            record.isUploading = false;
-            record.uploadFailed = true;
-            const live = (eventPhotosMap[eventKey] || []).find(p => p.id === record.id);
-            if (live) { live.isUploading = false; live.uploadFailed = true; }
-            renderEventPhotosGrid(dayNum, evIdx);
-            pushStateToCloud(true);
+            await storeOperation({key:'u:'+job.record.id,kind:'upload',record:{...job.record,dataUrl:''},file:job.file});
+            if (deletedPhotoIds.has(job.record.id)) await removeOperation('u:'+job.record.id);
+            else pendingPreparation.set(job.record.id,job);
+          } catch(e) {
+            job.record.isUploading=false; job.record.uploadFailed=true;
+            renderOperationPhoto(job.record);
+            alert('本機儲存失敗，這張照片未排入上傳，請重新選取。');
           }
         }
+        preparePendingPhotos();
       });
     }
 
@@ -4594,11 +4667,11 @@
       }, 100);
     }
     async function processPhotoDeleteQueue() {
-      if (isProcessingDeletes) return;
+      if (isProcessingDeletes || navigator.onLine === false || Date.now()<deleteRetryAt) return;
       isProcessingDeletes = true;
       let failed = 0;
       try {
-        while (photoDeleteQueue.length) {
+        while (photoDeleteQueue.length && navigator.onLine !== false) {
           const jobs = photoDeleteQueue.splice(0, 50);
           let confirmedIds = new Set();
           try { confirmedIds = CLOUD_SYNC_URL ? await confirmQueuedDeleteBatch(jobs) : new Set(jobs.map(j => j.photoId)); }
@@ -4606,7 +4679,7 @@
           const affected = new Map();
           for (const job of jobs) {
             const confirmed = confirmedIds.has(job.photoId) || deletedPhotoIds.has(job.photoId);
-            if (!confirmed) failed++;
+            if (!confirmed) { failed++; photoDeleteQueue.push(job); deleteRetryAt=Date.now()+15000; continue; }
           deletingPhotoIds.delete(job.photoId);
           if (confirmed) {
             deletedPhotoIds.add(job.photoId);
@@ -4618,6 +4691,8 @@
               localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
             }
             try { await deletePhotoRecordFromDB(job.photoId); } catch (err) { console.warn(err); }
+            await removeOperation('u:'+job.photoId);
+            await removeOperation('d:'+job.photoId);
           } else {
             if (!(eventPhotosMap[job.eventKey] || []).some(p => p.id === job.photoId) && !deletedPhotoIds.has(job.photoId)) {
               eventPhotosMap[job.eventKey] = uniquePhotos([...(eventPhotosMap[job.eventKey] || []), {...job.photo, isUploading:false, uploadFailed:job.photo.isUploading || job.photo.uploadFailed}]);
@@ -4628,9 +4703,10 @@
           for (const job of affected.values()) renderEventPhotosGrid(job.dayNum, job.evIdx);
           if (lightboxContext) renderPhotoLightboxContent();
           scheduleDeleteSignal();
+          if(Date.now()<deleteRetryAt) break;
         }
       } finally { isProcessingDeletes = false; }
-      if (failed) { await pullStateFromCloud(); window.alert(`${failed} 張照片刪除尚未確認，請檢查網路後再試。`); }
+      if (failed) console.warn(`${failed} 張照片刪除尚未確認，已保留並將自動重試。`);
     }
 
     async function deleteEventPhoto(dayNum, evIdx, photoId) {
@@ -4639,7 +4715,9 @@
       const targetPhoto = list.find(p => p.id === photoId);
       if (!targetPhoto || isPhotoUnavailable(photoId)) return;
       deletingPhotoIds.add(photoId);
-      photoDeleteQueue.push({dayNum, evIdx, eventKey, photoId, fileId:targetPhoto.fileId || '', photo:targetPhoto});
+      const job={key:'d:'+photoId,kind:'delete',dayNum,evIdx,eventKey,photoId,fileId:targetPhoto.fileId||'',photo:{...targetPhoto}};
+      try { await storeOperation(job); } catch(e) { deletingPhotoIds.delete(photoId); alert('無法保存刪除指令，請再試一次。'); return; }
+      photoDeleteQueue.push(job);
       renderEventPhotosGrid(dayNum, evIdx);
       if (lightboxContext && lightboxContext.dayNum === dayNum && lightboxContext.evIdx === evIdx) {
         const remaining = list.filter(p => !isPhotoUnavailable(p.id));
