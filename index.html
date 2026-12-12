@@ -1592,6 +1592,20 @@
       cloudPushChain = next.catch(() => {});
       return next;
     }
+    async function publishPhotoSignals() {
+      const next=cloudPushChain.then(async()=>{
+        const payload=buildCloudPayload();
+        const signals=Object.fromEntries(Object.entries(payload.eventAiWinners).filter(([k])=>k.startsWith('__up_')||k.startsWith('__del_')));
+        try {
+          const res=await cloudFetch(CLOUD_SYNC_URL,{method:'POST',body:JSON.stringify({action:'syncPhotoSignals',eventAiWinners:signals})});
+          const result=await res.json();
+          if(result.status!=='success')throw new Error(result.message||'signal rejected');
+          sessionStorage.removeItem('jp2027_signal_error');
+          return true;
+        } catch(e) { console.warn('Photo signal not confirmed',e); sessionStorage.setItem('jp2027_signal_error',String(e.message||e)); return false; }
+      });
+      cloudPushChain=next.catch(()=>{}); return next;
+    }
     async function sendCloudState(force = false) {
       if (!CLOUD_SYNC_URL) return;
       const payload = buildCloudPayload();
@@ -1601,16 +1615,17 @@
         eventAiWinners: payload.eventAiWinners
       });
       if (!force && snapshot === lastCloudSnapshot) return;
-      lastCloudSnapshot = snapshot;
-
       try {
-        await cloudFetch(CLOUD_SYNC_URL, {
+        const response = await cloudFetch(CLOUD_SYNC_URL, {
           method: 'POST',
           mode: 'no-cors',
           keepalive: true,
           body: JSON.stringify(payload)
         });
-      } catch (e) {}
+        const result=await response.json();
+        if(result.status!=='success')throw new Error(result.message||'sync rejected');
+        lastCloudSnapshot=snapshot;
+      } catch (e) {console.warn('Cloud sync not confirmed',e);}
     }
 
     async function pullStateFromCloud() {
@@ -2468,7 +2483,7 @@
       const photos = (eventPhotosMap[noteKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
       const existingIds = new Set(photos.map((p) => p.id));
       const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
-      const winnerPhotoId = eventAiWinners[noteKey] || null;
+      const winnerPhotoId = visibleWinner(noteKey);
 
       if (photos.length === 0 && remotePlaceholders.length === 0) return '';
 
@@ -2548,12 +2563,18 @@
       return `<div class="grid grid-cols-3 gap-2 mb-3">${slots.map(p=>p.html).join('')}</div>`;
     }
 
+    function visibleWinner(key) {
+      const list=eventPhotosMap[key]||[];
+      if(list.some(p=>p.isUploading||deletingPhotoIds.has(p.id)||remoteDeletingPhotoIds.has(p.id)))return null;
+      if((remoteUploadingMap[key]||[]).some(p=>!list.some(q=>q.id===p.photoId)&&!deletedPhotoIds.has(p.photoId)))return null;
+      return eventAiWinners[key]||null;
+    }
     function renderEventPhotosGrid(dayNum, evIdx) {
       const noteKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = (eventPhotosMap[noteKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
       const existingIds = new Set(photos.map((p) => p.id));
       const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
-      const winnerPhotoId = eventAiWinners[noteKey] || null;
+      const winnerPhotoId = visibleWinner(noteKey);
       const sig = `${photos.map((p) => `${p.id}:${p.dataUrl?.startsWith("blob:") ? "blob" : p.dataUrl?.startsWith("data:") ? "data" : p.fileId || "local"}:${p.uploadFailed ? 1 : 0}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
 
       const gridWrap = document.getElementById(`photo-grid-${dayNum}-${evIdx}`);
@@ -2672,7 +2693,7 @@
         const photos = (eventPhotosMap[noteKey] || []).filter((p) => !deletedPhotoIds.has(p.id));
         const existingIds = new Set(photos.map((p) => p.id));
         const remotePlaceholders = [...new Map((remoteUploadingMap[noteKey] || []).filter(rp => !existingIds.has(rp.photoId) && !deletedPhotoIds.has(rp.photoId)).map(rp => [rp.photoId,rp])).values()];
-        const winnerPhotoId = eventAiWinners[noteKey] || null;
+        const winnerPhotoId = visibleWinner(noteKey);
         const initSig = `${photos.map((p) => `${p.id}:${p.isUploading ? 1 : 0}:${deletingPhotoIds.has(p.id) || remoteDeletingPhotoIds.has(p.id) ? 1 : 0}:${p.id === winnerPhotoId ? 1 : 0}`).join(',')}|rem:${remotePlaceholders.map((r) => r.photoId).join(',')}`;
 
         const cameraUploadBtn = `
@@ -2963,6 +2984,7 @@
       isUploadingPhotoQueue = true;
       try {
         while (photoUploadQueue.length && navigator.onLine !== false) {
+          await publishPhotoSignals();
           const batch = photoUploadQueue.splice(0, 3).filter(j => !isPhotoUnavailable(j.record.id));
           const confirmed = new Map();
           const active = j => !isPhotoUnavailable(j.record.id) && !confirmed.has(j.record.id);
@@ -3082,7 +3104,7 @@
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
       const photos = (eventPhotosMap[eventKey] || []).filter(p => !isPhotoUnavailable(p.id));
       if (!photos.length) return;
-      if (photos.some(p => p.isUploading || p.uploadFailed || !p.fileId) || (remoteUploadingMap[eventKey] || []).length) { alert('請等所有照片上傳完成後再評選。'); return; }
+      if (photos.some(p => p.isUploading || p.uploadFailed || !p.fileId) || (remoteUploadingMap[eventKey] || []).some(p=>!photos.some(q=>q.id===p.photoId)&&!deletedPhotoIds.has(p.photoId))) { alert('請等所有照片上傳完成後再評選。'); return; }
       isRunningAiRanking = true;
       const btn = document.getElementById(`ai-rank-btn-text-${dayNum}-${evIdx}`);
       const original = btn?.textContent || '照片評比';
@@ -4216,7 +4238,7 @@
       const safeIdx = Math.max(0, Math.min(photoIdx, photos.length - 1));
       lightboxContext.photoIdx = safeIdx;
       const photo = photos[safeIdx];
-      const winnerPhotoId = eventAiWinners[eventKey] || null;
+      const winnerPhotoId = visibleWinner(eventKey);
       const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
 
       const imgEl = document.getElementById('lightbox-img');
@@ -4317,6 +4339,7 @@
       let failed = 0;
       try {
         while (photoDeleteQueue.length && navigator.onLine !== false) {
+          await publishPhotoSignals();
           const jobs = photoDeleteQueue.splice(0, 50);
           let confirmedIds = new Set();
           try { confirmedIds = CLOUD_SYNC_URL ? await confirmQueuedDeleteBatch(jobs) : new Set(jobs.map(j => j.photoId)); }
