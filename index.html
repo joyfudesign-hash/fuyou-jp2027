@@ -4206,21 +4206,34 @@
         const x = left ? 0 : w;
         const y = h * (0.53 + Math.random() * 0.12);
         const dx = (left ? 1 : -1) * w * (0.18 + Math.random() * 0.57);
-        const rise = h * (0.16 + Math.random() * 0.24);
+        const rise = h * (0.18 + Math.random() * 0.31);
         const spin = (Math.random() - 0.5) * 1400;
         const piece = document.createElement('span');
         piece.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${5+Math.random()*5}px;height:${9+Math.random()*10}px;background:${colors[i%colors.length]};border-radius:1px;`;
         layer.appendChild(piece);
-        // One continuous trajectory: no hover phase or horizontal braking point.
+        // Fast launch, soft apex, then drag-limited flutter (no ballistic fall).
         const frames = [];
-        const apex = 0.44 + Math.random() * 0.13;
+        const apex = 0.19 + Math.random() * 0.23;
+        const hover = 0.025 + Math.random() * 0.12;
+        const fallStart = apex + hover;
+        const drag = 3 + Math.random() * 2;
+        const fallSpeed = h * (0.045 + Math.random() * 0.045); // pixels per second
         const duration = 3000 + Math.random() * 850;
+        const driftSpeed = (Math.random() - 0.5) * Math.min(18, w * 0.04);
         const phase = Math.random() * Math.PI * 2;
+        const sway = 3 + Math.random() * 5;
+        const swayRate = 1.2 + Math.random() * 0.8;
         for (let j = 0; j <= 80; j++) {
           const t = j / 80;
-          const u = t / apex;
-          const px = dx * t;
-          const py = rise * (u * u - 2 * u);
+          const launch = Math.min(1, t / apex);
+          const elapsed = Math.max(0, t - fallStart) * duration / 1000;
+          // Horizontal launch eases to zero at the apex; wind starts with zero velocity.
+          const windRamp = 1 - Math.exp(-2 * elapsed * elapsed);
+          const windTravel = driftSpeed * (elapsed - (1 - Math.exp(-2 * elapsed)) / 2);
+          const px = dx * (1 - Math.pow(1 - launch, 3)) + windTravel
+            + sway * windRamp * Math.sin(elapsed * swayRate + phase);
+          const descent = fallSpeed * (elapsed - (1 - Math.exp(-drag * elapsed)) / drag);
+          const py = t <= apex ? -rise * (1 - Math.pow(1 - launch, 3)) : -rise + descent;
           frames.push({
             offset: t,
             transform: `translate(${px}px,${py}px) rotate(${spin*t}deg) scaleX(${0.65 + 0.35*Math.cos(t*19+phase)} )`,
