@@ -3122,43 +3122,47 @@
       });
     }
 
-    // POST is opaque; only a subsequent GET confirms the photo ID.
-    async function confirmPhoto(record, payload) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        if (isPhotoUnavailable(record.id)) return null;
-        try { await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors', body:JSON.stringify(payload)}); } catch(e) {}
-        for (let poll = 0; poll < 4; poll++) {
-          await new Promise(r => setTimeout(r, 1000));
-          if (isPhotoUnavailable(record.id)) return null;
-          try {
-            const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random()}`, {cache:'no-store'});
-            if (!res.ok) continue;
-            const data = await res.json();
-            const found = (data.eventPhotosMap?.[record.eventKey] || []).find(p => p.id === record.id);
-            if (found) return found;
-          } catch(e) {}
-        }
-      }
-      return null;
-    }
+    // Keep image POSTs sequential; confirm a bounded group using shared GETs.
     async function processPhotoUploadQueue() {
       if (isUploadingPhotoQueue || !CLOUD_SYNC_URL) return;
       isUploadingPhotoQueue = true;
       try {
         while (photoUploadQueue.length) {
-          const {record,payload} = photoUploadQueue.shift();
-          if (isPhotoUnavailable(record.id)) continue;
-          const confirmed = await confirmPhoto(record,payload);
-          if (isPhotoUnavailable(record.id)) continue;
-          const list = eventPhotosMap[record.eventKey] || [];
-          const current = list.find(p => p.id === record.id) || record;
-          const next = {...current, ...(confirmed || {}), isUploading:false, uploadFailed:!confirmed};
-          eventPhotosMap[record.eventKey] = uniquePhotos([...list.filter(p => p.id !== record.id),next]);
-          await savePhotoRecordToDB(next);
-          const [dayPart,evPart] = record.eventKey.replace('day_','').split('_ev_');
-          renderEventPhotosGrid(Number(dayPart),Number(evPart));
+          const batch = photoUploadQueue.splice(0, 3).filter(j => !isPhotoUnavailable(j.record.id));
+          const confirmed = new Map();
+          const active = j => !isPhotoUnavailable(j.record.id) && !confirmed.has(j.record.id);
+          for (let attempt = 0; attempt < 3 && batch.some(active); attempt++) {
+            for (const {record,payload} of batch.filter(active)) {
+              if (isPhotoUnavailable(record.id)) continue;
+              try { await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors', body:JSON.stringify(payload)}); } catch(e) {}
+            }
+            for (let poll = 0; poll < 4 && batch.some(active); poll++) {
+              if (poll) await new Promise(r => setTimeout(r, 1000));
+              try {
+                const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random()}`, {cache:'no-store'});
+                if (!res.ok) continue;
+                const data = await res.json();
+                for (const {record} of batch.filter(active)) {
+                  const found = (data.eventPhotosMap?.[record.eventKey] || []).find(p => p.id === record.id);
+                  if (found) confirmed.set(record.id, found);
+                }
+              } catch(e) {}
+            }
+          }
+          for (const {record} of batch) {
+            if (isPhotoUnavailable(record.id)) continue;
+            const list = eventPhotosMap[record.eventKey] || [];
+            const current = list.find(p => p.id === record.id) || record;
+            // A regular sync may already have confirmed this photo.
+            const cloud = confirmed.get(record.id) || (current.fileId && !current.isUploading ? current : null);
+            const next = {...current, ...(cloud || {}), dataUrl: current.dataUrl || cloud?.dataUrl, isUploading:false, uploadFailed:!cloud};
+            eventPhotosMap[record.eventKey] = uniquePhotos([...list.filter(p => p.id !== record.id),next]);
+            await savePhotoRecordToDB(next);
+            const [dayPart,evPart] = record.eventKey.replace('day_','').split('_ev_');
+            renderEventPhotosGrid(Number(dayPart),Number(evPart));
+            if (!cloud) console.warn('Photo upload not confirmed:',record.id);
+          }
           pushStateToCloud(true);
-          if (!confirmed) console.warn('Photo upload not confirmed:',record.id);
         }
       } finally { isUploadingPhotoQueue = false; }
     }
