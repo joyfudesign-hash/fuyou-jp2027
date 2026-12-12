@@ -4556,40 +4556,53 @@
       }
     }
 
-    async function confirmQueuedDelete(job) {
-      for (let attempt = 0; attempt < 3; attempt++) {
-        // Broadcast pending IDs before sending the destructive request.
-        await pushStateToCloud(true);
-        await deleteDelay(1800);
+    async function confirmQueuedDeleteBatch(jobs) {
+      const confirmed = new Set();
+      for (let attempt = 0; attempt < 3 && confirmed.size < jobs.length; attempt++) {
+        const pending = jobs.filter(j => !confirmed.has(j.photoId));
         try {
           await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors',
-            body:JSON.stringify({action:'deletePhoto', photoId:job.photoId,
-              eventKey:job.eventKey, fileId:job.fileId})});
-        } catch (err) { console.warn('Delete request:', err); }
-        for (let poll = 0; poll < 4; poll++) {
+            body:JSON.stringify({action:'deletePhotos', photos:pending.map(j => ({photoId:j.photoId,eventKey:j.eventKey}))})});
+        } catch (err) { console.warn('Delete batch:', err); }
+        for (let poll = 0; poll < 4 && confirmed.size < jobs.length; poll++) {
           try {
             const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_d=${Math.random()}`, {cache:'no-store'});
             if (res.ok) {
               const state = await res.json();
-              if (Array.isArray(state.deletedPhotoIds) && state.deletedPhotoIds.includes(job.photoId)
-                  && state.eventPhotosMap && !(state.eventPhotosMap[job.eventKey] || []).some(p => p.id === job.photoId)) return true;
+              if (Array.isArray(state.deletedPhotoIds) && state.eventPhotosMap) {
+                for (const j of pending) if (state.deletedPhotoIds.includes(j.photoId)
+                  && !(state.eventPhotosMap[j.eventKey] || []).some(p => p.id === j.photoId)) confirmed.add(j.photoId);
+              }
             }
           } catch (err) { console.warn('Delete confirmation:', err); }
-          await deleteDelay(1000);
+          if (confirmed.size < jobs.length && poll < 3) await deleteDelay(1000);
         }
       }
-      return false;
+      return confirmed;
     }
 
+    let deleteSignalTimer;
+    function scheduleDeleteSignal() {
+      if (!CLOUD_SYNC_URL || deleteSignalTimer) return;
+      deleteSignalTimer = setTimeout(() => {
+        deleteSignalTimer = null;
+        pushStateToCloud(true);
+      }, 100);
+    }
     async function processPhotoDeleteQueue() {
       if (isProcessingDeletes) return;
       isProcessingDeletes = true;
+      let failed = 0;
       try {
         while (photoDeleteQueue.length) {
-          const job = photoDeleteQueue[0];
-          let confirmed = !CLOUD_SYNC_URL;
-          try { if (CLOUD_SYNC_URL) confirmed = await confirmQueuedDelete(job); }
+          const jobs = photoDeleteQueue.splice(0, 50);
+          let confirmedIds = new Set();
+          try { confirmedIds = CLOUD_SYNC_URL ? await confirmQueuedDeleteBatch(jobs) : new Set(jobs.map(j => j.photoId)); }
           catch (err) { console.warn('Delete queue:', err); }
+          const affected = new Map();
+          for (const job of jobs) {
+            const confirmed = confirmedIds.has(job.photoId) || deletedPhotoIds.has(job.photoId);
+            if (!confirmed) failed++;
           deletingPhotoIds.delete(job.photoId);
           if (confirmed) {
             deletedPhotoIds.add(job.photoId);
@@ -4606,13 +4619,14 @@
               eventPhotosMap[job.eventKey] = uniquePhotos([...(eventPhotosMap[job.eventKey] || []), {...job.photo, isUploading:false, uploadFailed:job.photo.isUploading || job.photo.uploadFailed}]);
             }
           }
-          photoDeleteQueue.shift();
-          renderEventPhotosGrid(job.dayNum, job.evIdx);
+            affected.set(job.eventKey, job);
+          }
+          for (const job of affected.values()) renderEventPhotosGrid(job.dayNum, job.evIdx);
           if (lightboxContext) renderPhotoLightboxContent();
-          if (CLOUD_SYNC_URL) await pushStateToCloud(true);
-          if (!confirmed) { await pullStateFromCloud(); window.alert('照片刪除尚未確認，請檢查網路後再試。'); }
+          scheduleDeleteSignal();
         }
       } finally { isProcessingDeletes = false; }
+      if (failed) { await pullStateFromCloud(); window.alert(`${failed} 張照片刪除尚未確認，請檢查網路後再試。`); }
     }
 
     async function deleteEventPhoto(dayNum, evIdx, photoId) {
@@ -4631,7 +4645,7 @@
           renderPhotoLightboxContent();
         }
       }
-      if (isProcessingDeletes && CLOUD_SYNC_URL) pushStateToCloud(true);
+      scheduleDeleteSignal();
       processPhotoDeleteQueue();
     }
 
