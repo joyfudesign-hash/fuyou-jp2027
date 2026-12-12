@@ -1498,6 +1498,31 @@
     };
 
     // ==================== 初始化與渲染邏輯 ====================
+    const FAMILY_TOKEN_KEY='jp2027_family_session_v1';
+    let familyToken=localStorage.getItem(FAMILY_TOKEN_KEY)||'';
+    const rawCloudFetch=(payload)=>fetch(CLOUD_SYNC_URL,{method:'POST',body:JSON.stringify(payload),cache:'no-store'});
+    async function familyGate(){
+      localStorage.removeItem('family_ai_rank_pass_v1');
+      while(true){
+        try{
+          if(familyToken){const r=await rawCloudFetch({action:'readState',token:familyToken});const d=await r.json();if(d.eventPhotosMap)return true;if(d.status!=='unauthorized')throw new Error('雲端讀取失敗');familyToken='';localStorage.removeItem(FAMILY_TOKEN_KEY);}
+          const pass=prompt('請輸入家庭四位數通行碼（首次登入）');if(pass===null)return false;
+          if(!/^\d{4}$/.test(pass)){alert('請輸入四位數字');continue;}
+          const r=await rawCloudFetch({action:'familyLogin',pass});const d=await r.json();
+          if(d.status==='success'&&d.token){familyToken=d.token;localStorage.setItem(FAMILY_TOKEN_KEY,familyToken);continue;}
+          alert(d.message||'登入失敗');return false;
+        }catch(e){alert('家庭登入連線失敗，請重新整理再試');return false;}
+      }
+    }
+    async function cloudFetch(url,options={}){
+      const u=new URL(url);let payload;
+      if(options.method==='POST')payload=JSON.parse(options.body);
+      else payload=u.searchParams.has('rankJob')?{action:'rankStatus',requestId:u.searchParams.get('rankJob')}:{action:'readState'};
+      const response=await rawCloudFetch({...payload,token:familyToken});
+      const data=await response.clone().json();
+      if(data.status==='unauthorized'){localStorage.removeItem(FAMILY_TOKEN_KEY);familyToken='';throw new Error('家庭登入已失效，請重新整理');}
+      return response;
+    }
     async function initApp() {
       initThemeToggle();
       initStringLights();
@@ -1579,7 +1604,7 @@
       lastCloudSnapshot = snapshot;
 
       try {
-        await fetch(CLOUD_SYNC_URL, {
+        await cloudFetch(CLOUD_SYNC_URL, {
           method: 'POST',
           mode: 'no-cors',
           keepalive: true,
@@ -1592,7 +1617,7 @@
       if (!CLOUD_SYNC_URL || isPullingCloud) return;
       isPullingCloud = true;
       try {
-        const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_r=${Math.random().toString(36).slice(2)}`, {
+        const res = await cloudFetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_r=${Math.random().toString(36).slice(2)}`, {
           method: 'GET',
           cache: 'reload'
         });
@@ -2451,14 +2476,14 @@
         const isWinner = Boolean(winnerPhotoId && photo.id === winnerPhotoId);
         const isDeleting = deletingPhotoIds.has(photo.id) || remoteDeletingPhotoIds.has(photo.id);
         return `
-          <div data-photo-key="${photo.id}" onclick="${isDeleting ? '' : `openPhotoLightbox(${dayNum}, ${evIdx}, ${photos.slice(0,pIdx).filter(p => !isPhotoUnavailable(p.id)).length})`}"
+          <div data-photo-key="${String(photo.id).replace(/[^A-Za-z0-9_-]/g,'')}" onclick="${isDeleting ? '' : `openPhotoLightbox(${dayNum}, ${evIdx}, ${photos.slice(0,pIdx).filter(p => !isPhotoUnavailable(p.id)).length})`}"
             class="relative aspect-[4/3] rounded-xl transition ${isDeleting ? 'cursor-wait opacity-75' : 'cursor-pointer active:scale-95'} ${
               isWinner
                 ? 'border-2 border-[#D49A42] shadow-md ring-2 ring-[#F6C85F]/50'
                 : 'border border-[#DFD5C7] shadow-xs'
             } bg-paperDark">
-            <img src="${photo.dataUrl}" alt="行程照片 ${pIdx + 1}" decoding="async"
-              onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';if('${photo.fileId || ''}')this.src='https://drive.google.com/thumbnail?id=${photo.fileId || ''}&sz=w1000';}"
+            <img src="${escapeHtml(photo.dataUrl)}" alt="行程照片 ${pIdx + 1}" decoding="async"
+              onerror="if(this.dataset.fb!=='1'){this.dataset.fb='1';if('${String(photo.fileId||'').replace(/[^A-Za-z0-9_-]/g,'')}')this.src='https://drive.google.com/thumbnail?id=${String(photo.fileId||'').replace(/[^A-Za-z0-9_-]/g,'')}&sz=w1000';}"
               class="w-full h-full object-cover rounded-[10px] ${isDeleting ? 'grayscale' : ''}" />
             ${photo.uploadFailed ? `<div class="absolute inset-0 rounded-[10px] bg-black/45 text-white flex items-center justify-center text-[10px] font-bold pointer-events-none">尚未確認上傳</div>` : photo.isUploading ? `
               <div class="absolute inset-0 rounded-[10px] bg-black/45 backdrop-blur-[1px] text-white flex flex-col items-center justify-center gap-1 text-[10px] font-bold pointer-events-none">
@@ -2476,12 +2501,12 @@
               <div class="absolute -top-2 right-1.5 z-10 drop-shadow-md pointer-events-none" title="AI 評比第 1 名">
                 <svg class="w-12 h-13" viewBox="0 0 48 52" fill="none">
                   <defs>
-                    <linearGradient id="goldMedalGrad_${photo.id}" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse">
+                    <linearGradient id="goldMedalGrad_${String(photo.id).replace(/[^A-Za-z0-9_-]/g,'')}" x1="10" y1="10" x2="38" y2="38" gradientUnits="userSpaceOnUse">
                       <stop offset="0%" stop-color="#FFF5B8"/>
                       <stop offset="45%" stop-color="#F6C85F"/>
                       <stop offset="100%" stop-color="#C98A18"/>
                     </linearGradient>
-                    <linearGradient id="goldInnerGrad_${photo.id}" x1="14" y1="14" x2="34" y2="34" gradientUnits="userSpaceOnUse">
+                    <linearGradient id="goldInnerGrad_${String(photo.id).replace(/[^A-Za-z0-9_-]/g,'')}" x1="14" y1="14" x2="34" y2="34" gradientUnits="userSpaceOnUse">
                       <stop offset="0%" stop-color="#E5A93B"/>
                       <stop offset="100%" stop-color="#B87714"/>
                     </linearGradient>
@@ -2490,9 +2515,9 @@
                   <path d="M32 30L38 48L30.5 44L26 48.5L26 31H32Z" fill="#B04630" stroke="#FFFDF7" stroke-width="1"/>
                   <path d="M18.2 31L13.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
                   <path d="M29.8 31L34.5 45.8" stroke="#F6C85F" stroke-width="1.2"/>
-                  <circle cx="24" cy="22" r="14.5" fill="url(#goldMedalGrad_${photo.id})" stroke="#FFFDF7" stroke-width="1.8"/>
+                  <circle cx="24" cy="22" r="14.5" fill="url(#goldMedalGrad_${String(photo.id).replace(/[^A-Za-z0-9_-]/g,'')})" stroke="#FFFDF7" stroke-width="1.8"/>
                   <circle cx="24" cy="22" r="12.6" stroke="#9A630C" stroke-width="0.9" stroke-dasharray="2.2 1.6"/>
-                  <circle cx="24" cy="22" r="10.2" fill="url(#goldInnerGrad_${photo.id})" stroke="#FFF4C2" stroke-width="1.2"/>
+                  <circle cx="24" cy="22" r="10.2" fill="url(#goldInnerGrad_${String(photo.id).replace(/[^A-Za-z0-9_-]/g,'')})" stroke="#FFF4C2" stroke-width="1.2"/>
                   <path d="M17.5 8.5L19.5 4L24 7.2L28.5 4L30.5 8.5H17.5Z" fill="#F6C85F" stroke="#FFFDF7" stroke-width="1.1" stroke-linejoin="round"/>
                   <circle cx="19.5" cy="3.5" r="1.1" fill="#FFF5B8"/>
                   <circle cx="24" cy="2.8" r="1.3" fill="#FFF5B8"/>
@@ -2509,7 +2534,7 @@
       });
 
       const placeholderCards = remotePlaceholders.map(rp => `
-        <div data-photo-key="${rp.photoId}" class="relative aspect-[4/3] rounded-xl border border-dashed border-[#C8B59E] bg-paperDark/90 flex flex-col items-center justify-center gap-1 text-inkLight text-[10px] font-bold animate-pulse">
+        <div data-photo-key="${String(rp.photoId).replace(/[^A-Za-z0-9_-]/g,'')}" class="relative aspect-[4/3] rounded-xl border border-dashed border-[#C8B59E] bg-paperDark/90 flex flex-col items-center justify-center gap-1 text-inkLight text-[10px] font-bold animate-pulse">
           <i class="fa-solid fa-cloud-arrow-down text-sm text-terracotta"></i>
           <span>同步上傳中</span>
         </div>
@@ -2944,12 +2969,12 @@
           for (let attempt = 0; attempt < 3 && batch.some(active); attempt++) {
             for (const {record,payload} of batch.filter(active)) {
               if (isPhotoUnavailable(record.id)) continue;
-              try { await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors', body:JSON.stringify(payload)}); } catch(e) {}
+              try { await cloudFetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors', body:JSON.stringify(payload)}); } catch(e) {}
             }
             for (let poll = 0; poll < 4 && batch.some(active); poll++) {
               if (poll) await new Promise(r => setTimeout(r, 1000));
               try {
-                const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random()}`, {cache:'no-store'});
+                const res = await cloudFetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_v=${Math.random()}`, {cache:'no-store'});
                 if (!res.ok) continue;
                 const data = await res.json();
                 for (const {record} of batch.filter(active)) {
@@ -3058,38 +3083,30 @@
       const photos = (eventPhotosMap[eventKey] || []).filter(p => !isPhotoUnavailable(p.id));
       if (!photos.length) return;
       if (photos.some(p => p.isUploading || p.uploadFailed || !p.fileId) || (remoteUploadingMap[eventKey] || []).length) { alert('請等所有照片上傳完成後再評選。'); return; }
-      const passKey = 'family_ai_rank_pass_v1';
-      let pass = '';
-      try { pass = localStorage.getItem(passKey) || ''; } catch(e) {}
-      if (!/^\d{4}$/.test(pass)) {
-        pass = prompt('首次評選請輸入家庭四位數通行碼');
-        if (pass === null) return;
-        if (!/^\d{4}$/.test(pass)) { alert('請輸入四位數字'); return; }
-      }
       isRunningAiRanking = true;
       const btn = document.getElementById(`ai-rank-btn-text-${dayNum}-${evIdx}`);
       const original = btn?.textContent || '照片評比';
       if (btn) btn.textContent = 'AI 評比中…';
       const requestId = crypto.randomUUID();
-      const payload = {action:'rankPhotos',eventKey,requestId,pass,photoIds:photos.map(p=>p.id)};
+      const payload = {action:'rankPhotos',eventKey,requestId,photoIds:photos.map(p=>p.id)};
       try {
         // Opaque POST: never assume success; poll authoritative job status.
-        fetch(CLOUD_SYNC_URL,{method:'POST',mode:'no-cors',body:JSON.stringify(payload)}).catch(()=>{});
+        cloudFetch(CLOUD_SYNC_URL,{method:'POST',mode:'no-cors',body:JSON.stringify(payload)}).catch(()=>{});
         const deadline = Date.now()+180000;
         while(Date.now()<deadline) {
           await new Promise(r=>setTimeout(r,2000));
           let job;
           try {
-            const res=await fetch(`${CLOUD_SYNC_URL}?rankJob=${encodeURIComponent(requestId)}&t=${Date.now()}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+            const res=await cloudFetch(`${CLOUD_SYNC_URL}?rankJob=${encodeURIComponent(requestId)}&t=${Date.now()}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});
             job=await res.json();
           } catch(e) {continue;}
           if(job.status==='error') {
-            if ((job.message||'').includes('通行碼錯誤')) { try { localStorage.removeItem(passKey); } catch(e) {} }
+
             const stageLabels={preflight:'前置檢查',thumbnail:'照片縮圖',model:'模型設定',fetch:'外部連線',http:'Gemini API',parse:'結果解析',save:'雲端儲存'};
             throw new Error('AI 評選失敗 ['+(stageLabels[job.stage]||'未分類')+']\n'+(job.message || '未收到詳細原因')); 
           }
           if(job.status==='success') {
-            try { localStorage.setItem(passKey,pass); } catch(e) {}
+
             await pullStateFromCloud();
             return;
           }
@@ -3167,7 +3184,7 @@
                   <span class="font-bold text-ink">¥${item.jpy.toLocaleString()}</span>
                   <span class="text-[11px] text-inkLight block">約 $${twd.toLocaleString()}</span>
                 </div>
-                <button onclick="deleteExpense(${item.id})" class="text-inkLight/50 hover:text-terracotta p-1">
+                <button onclick="deleteExpense(${String(item.id).replace(/[^A-Za-z0-9_-]/g,'')})" class="text-inkLight/50 hover:text-terracotta p-1">
                   <i class="fa-solid fa-trash-can text-xs"></i>
                 </button>
               </div>
@@ -4266,12 +4283,12 @@
       for (let attempt = 0; attempt < 3 && confirmed.size < jobs.length; attempt++) {
         const pending = jobs.filter(j => !confirmed.has(j.photoId));
         try {
-          await fetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors',
+          await cloudFetch(CLOUD_SYNC_URL, {method:'POST', mode:'no-cors',
             body:JSON.stringify({action:'deletePhotos', photos:pending.map(j => ({photoId:j.photoId,eventKey:j.eventKey}))})});
         } catch (err) { console.warn('Delete batch:', err); }
         for (let poll = 0; poll < 4 && confirmed.size < jobs.length; poll++) {
           try {
-            const res = await fetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_d=${Math.random()}`, {cache:'no-store'});
+            const res = await cloudFetch(`${CLOUD_SYNC_URL}?t=${Date.now()}&_d=${Math.random()}`, {cache:'no-store'});
             if (res.ok) {
               const state = await res.json();
               if (Array.isArray(state.deletedPhotoIds) && state.eventPhotosMap) {
@@ -4404,7 +4421,7 @@
       if (progressText) progressText.textContent = `${done} / ${total}`;
       if (progressBar) progressBar.style.width = total > 0 ? `${Math.round((done / total) * 100)}%` : '0%';
 
-      const grouped = {};
+      const grouped = Object.create(null);
       checklistItems.forEach((item) => {
         const cat = item.category || '其他準備';
         if (!grouped[cat]) grouped[cat] = [];
@@ -4418,12 +4435,12 @@
             ${items.map((item) => `
               <li class="flex items-center justify-between gap-2">
                 <label class="flex items-center gap-2.5 flex-1 cursor-pointer select-none">
-                  <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleChecklistItem('${item.id}')"
+                  <input type="checkbox" ${item.checked ? 'checked' : ''} onchange="toggleChecklistItem('${String(item.id).replace(/[^A-Za-z0-9_-]/g,'')}')"
                     class="w-4 h-4 rounded accent-[#6B8E78] cursor-pointer" />
                   <span class="text-sm ${item.checked ? 'line-through text-inkLight/60' : 'text-ink'}">${escapeHtml(item.text)}</span>
                 </label>
                 ${String(item.id).startsWith('custom_') ? `
-                  <button type="button" onclick="deleteChecklistItem('${item.id}')" class="text-inkLight/50 hover:text-terracotta p-1">
+                  <button type="button" onclick="deleteChecklistItem('${String(item.id).replace(/[^A-Za-z0-9_-]/g,'')}')" class="text-inkLight/50 hover:text-terracotta p-1">
                     <i class="fa-solid fa-xmark text-xs"></i>
                   </button>
                 ` : ''}
@@ -4477,8 +4494,9 @@
       });
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      initApp();
+    window.addEventListener('DOMContentLoaded', async () => {
+      const cover=document.createElement('div');cover.style.cssText='position:fixed;inset:0;z-index:2147483647;background:#f8f3e9;display:grid;place-items:center;color:#594538;font-size:18px';cover.textContent='家庭手帳驗證中…';document.body.appendChild(cover);
+      if(await familyGate()){cover.remove();initApp();}else{cover.textContent='尚未登入，請重新整理網頁再試';}
     });
   </script>
 </body>
