@@ -1663,30 +1663,16 @@
         }
 
         // 3. 同步冠軍 ID 與 __winnerMeta（包含評比分數與評語文字）
-        const mergedWinners = { ...eventAiWinners };
-        for (const k of Object.keys(mergedWinners)) {
-          if (!k.startsWith("__") && deletedPhotoIds.has(mergedWinners[k])) { delete mergedWinners[k]; if (mergedWinners.__winnerMeta) delete mergedWinners.__winnerMeta[k]; }
-        }
-        let winnersChanged = JSON.stringify(mergedWinners) !== JSON.stringify(eventAiWinners);
-        Object.entries(incomingWinners).forEach(([k, val]) => {
-          if (!k.startsWith('__') && val && !deletedPhotoIds.has(val) && mergedWinners[k] !== val) {
-            mergedWinners[k] = val;
-            winnersChanged = true;
+        const mergedWinners = {};
+        const confirmedMeta = {};
+        Object.entries(incomingWinners).forEach(([k,id])=>{
+          if (!k.startsWith('__') && id && !deletedPhotoIds.has(id)) {
+            mergedWinners[k]=id;
+            if(winnerMeta[k]?.id===id) confirmedMeta[k]=winnerMeta[k];
           }
         });
-        if (winnerMeta && typeof winnerMeta === 'object') {
-          if (!mergedWinners.__winnerMeta) mergedWinners.__winnerMeta = {};
-          Object.entries(winnerMeta).forEach(([k, meta]) => {
-            const localMeta = mergedWinners.__winnerMeta[k];
-            if (meta && !deletedPhotoIds.has(meta.id) && (!localMeta || (meta.evaluatedAt || 0) >= (localMeta.evaluatedAt || 0))) {
-              if (JSON.stringify(localMeta) !== JSON.stringify(meta)) {
-                mergedWinners.__winnerMeta[k] = meta;
-                if (meta.id) mergedWinners[k] = meta.id;
-                winnersChanged = true;
-              }
-            }
-          });
-        }
+        mergedWinners.__winnerMeta=confirmedMeta;
+        const winnersChanged=JSON.stringify(mergedWinners)!==JSON.stringify(eventAiWinners);
         if (winnersChanged) {
           eventAiWinners = mergedWinners;
           localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
@@ -1724,7 +1710,7 @@
               return {
                 ...cp,
                 dataUrl: (lp && lp.dataUrl && lp.dataUrl.startsWith('data:')) ? lp.dataUrl : cp.dataUrl,
-                aiScore: isWinner ? (syncedScore ?? 94.0) : null,
+                aiScore: isWinner ? (syncedScore ?? null) : null,
                 aiReason: isWinner ? syncedReason : '',
                 isEvaluated: isWinner,
                 evaluatedAt: isWinner ? ((kMeta && kMeta.evaluatedAt) || (lp && lp.evaluatedAt) || cp.evaluatedAt || now) : null,
@@ -2946,288 +2932,6 @@
       } catch (e) {}
     }
 
-    function evaluatePhotoAesthetics(ctx, width, height, photoIndex = 0) {
-      try {
-        const sampleW = 64;
-        const sampleH = 48;
-        const smallCanvas = document.createElement('canvas');
-        smallCanvas.width = sampleW;
-        smallCanvas.height = sampleH;
-        const sCtx = smallCanvas.getContext('2d');
-        sCtx.drawImage(ctx.canvas, 0, 0, sampleW, sampleH);
-        const pixels = sCtx.getImageData(0, 0, sampleW, sampleH).data;
-
-        let lumSum = 0;
-        let lumSqSum = 0;
-        let satSum = 0;
-        let edgeScore = 0;
-        let rSum = 0;
-        let bSum = 0;
-        let skinLikeCount = 0;
-        let centerLumSum = 0;
-        let centerCount = 0;
-        const total = sampleW * sampleH;
-
-        for (let y = 0; y < sampleH; y++) {
-          for (let x = 0; x < sampleW; x++) {
-            const idx = (y * sampleW + x) * 4;
-            const r = pixels[idx] / 255;
-            const g = pixels[idx + 1] / 255;
-            const b = pixels[idx + 2] / 255;
-            const maxC = Math.max(r, g, b);
-            const minC = Math.min(r, g, b);
-            const lum = 0.299 * r + 0.587 * g + 0.114 * b;
-            const sat = maxC === 0 ? 0 : (maxC - minC) / maxC;
-
-            lumSum += lum;
-            lumSqSum += lum * lum;
-            satSum += sat;
-            rSum += r;
-            bSum += b;
-
-            if (r > 0.36 && g > 0.2 && b > 0.14 && r > g && g > b && (r - g) > 0.04) {
-              skinLikeCount++;
-            }
-
-            if (x >= 16 && x <= 48 && y >= 12 && y <= 36) {
-              centerLumSum += lum;
-              centerCount++;
-            }
-
-            if (x > 0 && y > 0) {
-              const leftIdx = idx - 4;
-              const topIdx = idx - sampleW * 4;
-              const leftLum = (0.299 * pixels[leftIdx] + 0.587 * pixels[leftIdx + 1] + 0.114 * pixels[leftIdx + 2]) / 255;
-              const topLum = (0.299 * pixels[topIdx] + 0.587 * pixels[topIdx + 1] + 0.114 * pixels[topIdx + 2]) / 255;
-              edgeScore += Math.hypot(lum - leftLum, lum - topLum);
-            }
-          }
-        }
-
-        const avgLum = lumSum / total;
-        const centerLum = centerCount ? centerLumSum / centerCount : avgLum;
-        const contrast = Math.sqrt(Math.max(0, lumSqSum / total - avgLum * avgLum));
-        const avgSat = satSum / total;
-        const sharpness = Math.min(1, (edgeScore / total) * 4.5);
-        const skinRatio = skinLikeCount / total;
-        const isPortraitSubject = skinRatio > 0.14;
-        const isWarmTone = (rSum / total) > (bSum / total) + 0.04;
-        const isCoolSnowTone = (bSum / total) > (rSum / total) + 0.03;
-        const hasClearSubjectFocus = Math.abs(centerLum - avgLum) > 0.055 || contrast > 0.21;
-
-        const fingerprint = Math.abs(Math.round((avgLum * 137 + avgSat * 251 + sharpness * 313 + skinRatio * 419) * 100)) + photoIndex * 47;
-        const rawScore = 84.0 + sharpness * 6.5 + Math.min(1, contrast * 3) * 5.2 + Math.min(1, avgSat * 1.4) * 4.2 + ((fingerprint % 29) - 14) * 0.18;
-        const finalScore = Math.min(98.9, Math.max(82.5, Number(rawScore.toFixed(1))));
-
-        return {
-          score: finalScore,
-          isPortraitSubject,
-          tone: isCoolSnowTone ? 'cool' : isWarmTone ? 'warm' : 'natural',
-          hasClearSubjectFocus,
-          seed: fingerprint
-        };
-      } catch (e) {
-        return {
-          score: Number((86.0 + (photoIndex % 9) * 1.2).toFixed(1)),
-          isPortraitSubject: false,
-          tone: photoIndex % 3 === 0 ? 'cool' : photoIndex % 3 === 1 ? 'warm' : 'natural',
-          hasClearSubjectFocus: true,
-          seed: photoIndex * 97
-        };
-      }
-    }
-
-    function buildUniqueOralComments(photosWithMetrics) {
-      const portraitFocusBank = [
-        '這張人物特寫把神情與眼神抓得剛剛好，自然的表情讓整張照片很有溫度。\n背景與主體輪廓很協調，焦點完全落在人身上，看得出當下很開心。',
-        '人物五官與神態在畫面中非常突出，光線落在臉部與肩線上的過渡很柔和。\n沒有多餘背景干擾，是一張很有故事感與紀念價值的人物畫面。',
-        '捕捉到很自然生動的人物瞬間，動作與表情都不造作，很有旅遊當下的真實感。\n畫面重心穩固，讓人物成為全場唯一的視覺主角。'
-      ];
-      const cleanCompositionBank = [
-        '這張作品的構圖相當簡潔，主體位置安排得恰到好處。\n背景留白乾淨不雜亂，整體視覺呈現出舒服穩重的平衡感。',
-        '畫面的視覺焦點相當明確，一眼就能凝聚在拍攝主體上。\n背景線條俐落有序，讓整張照片看起來格外耐看。',
-        '取景角度掌握得很好，前景與遠景之間拉出了不錯的空間層次。\n整體結構四平八穩，是很紮實的一張旅遊紀錄作品。'
-      ];
-      const balancedLightBank = [
-        '這張照片的光線分佈相當均勻，亮部與暗部細節都保留得很完整。\n色彩過渡自然柔和，忠實還原了現場的真實氛圍。',
-        '現場光影層次豐富，明暗對比拿捏得恰如其分。\n色調溫潤協調，讓整個畫面的質感提升了不少。'
-      ];
-      const coolClearBank = [
-        '這張作品的色調清透乾淨，冷暖層次分明，很有冬日空氣的通透感。\n畫面細節清晰銳利，遠近景深表現相當自然。',
-        '整體色彩純淨不混濁，光影在畫面中形成了柔和的過渡。\n構圖開闊大器，把現場的空間感完整捕捉了下來。'
-      ];
-      const warmAtmosphereBank = [
-        '暖色調的光影讓整張作品顯得格外溫潤，現場的生活感與溫度表露無遺。\n構圖重心穩固，主體神態自然生動，很有紀念價值。',
-        '光線柔和地灑在主體上，營造出輕鬆愉悅的畫面氛圍。\n色彩飽和度適中，把當下的旅遊片刻記錄得相當真實動人。'
-      ];
-
-      const usedTexts = new Set();
-      return photosWithMetrics.map((item, idx) => {
-        let pool = [...cleanCompositionBank, ...balancedLightBank];
-        if (item.isPortraitSubject) {
-          pool = [...portraitFocusBank, ...warmAtmosphereBank];
-        } else if (item.tone === 'cool') {
-          pool = [...coolClearBank, ...cleanCompositionBank, ...balancedLightBank];
-        } else if (item.tone === 'warm') {
-          pool = [...warmAtmosphereBank, ...cleanCompositionBank, ...balancedLightBank];
-        } else if (item.hasClearSubjectFocus) {
-          pool = [...cleanCompositionBank, ...balancedLightBank, ...warmAtmosphereBank];
-        }
-
-        let pickIdx = (Math.abs(item.seed || 0) + idx * 3) % pool.length;
-        let guard = 0;
-        while (usedTexts.has(pool[pickIdx]) && guard < pool.length) {
-          pickIdx = (pickIdx + 1) % pool.length;
-          guard++;
-        }
-        const chosenText = pool[pickIdx];
-        usedTexts.add(chosenText);
-
-        return {
-          score: item.score,
-          reason: chosenText
-        };
-      });
-    }
-
-    async function evaluatePhotosWithGeminiLLM(photos, eventTitle) {
-      const apiKey = '';
-      if (!apiKey) return null;
-
-      const imageParts = [];
-      const validPhotoIds = [];
-      for (let i = 0; i < photos.length; i++) {
-        const inlineImg = await imageSrcToSmallBase64(photos[i].dataUrl, photos[i].fileId);
-        if (inlineImg) {
-          imageParts.push({ text: `【第 ${validPhotoIds.length + 1} 張照片】` });
-          imageParts.push({ inlineData: inlineImg });
-          validPhotoIds.push(photos[i].id);
-        }
-      }
-      if (validPhotoIds.length === 0) return null;
-
-      const systemPrompt = `你是「傅游之家」日本家族旅遊的隨行攝影顧問。請針對「${eventTitle}」拍攝的照片選出最棒的一張，並直接聚焦在照片本身說出它哪裡拍得好（若有人物特寫就讚美人物神情、眼神、構圖與光線；若是風景或美食就讚美構圖、光影層次與色彩），語氣自然真誠，每張給 84.0 到 99.5 分。`;
-
-      const payload = {
-        contents: [{
-          role: 'user',
-          parts: [
-            { text: `共有 ${validPhotoIds.length} 張照片，請依序評分並寫出每張最值得稱讚的亮點：` },
-            ...imageParts
-          ]
-        }],
-        systemInstruction: { parts: [{ text: systemPrompt }] },
-        generationConfig: {
-          responseMimeType: 'application/json',
-          responseSchema: {
-            type: 'ARRAY',
-            items: {
-              type: 'OBJECT',
-              properties: {
-                photoNumber: { type: 'INTEGER' },
-                score: { type: 'NUMBER' },
-                comment: { type: 'STRING' }
-              },
-              propertyOrdering: ['photoNumber', 'score', 'comment']
-            }
-          }
-        }
-      };
-
-      const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
-      try {
-        const controller = new AbortController();
-        const tid = setTimeout(() => controller.abort(), 3500);
-        const response = await fetch(apiUrl, {
-          method: 'POST',
-          signal: controller.signal,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload)
-        });
-        clearTimeout(tid);
-        if (!response.ok) return null;
-        const result = await response.json();
-        const rawText = result?.candidates?.[0]?.content?.parts?.[0]?.text;
-        if (!rawText) return null;
-        const parsed = JSON.parse(rawText);
-        if (!Array.isArray(parsed)) return null;
-
-        const mapped = {};
-        parsed.forEach((item, idx) => {
-          const targetIdx = (typeof item.photoNumber === 'number' ? item.photoNumber - 1 : idx);
-          const pid = validPhotoIds[targetIdx];
-          if (pid) {
-            const safeScore = Math.min(99.5, Math.max(82.0, Number(Number(item.score || 92).toFixed(1))));
-            mapped[pid] = {
-              score: safeScore,
-              reason: String(item.comment || '').trim()
-            };
-          }
-        });
-        return mapped;
-      } catch (err) {
-        return null;
-      }
-    }
-
-    function imageSrcToSmallBase64(src, fileId) {
-      return new Promise((resolve) => {
-        if (!src) {
-          resolve(null);
-          return;
-        }
-        if (src.startsWith('data:image/')) {
-          const commaIdx = src.indexOf(',');
-          if (commaIdx > -1) {
-            const mimeMatch = src.slice(0, commaIdx).match(/data:(image\/[^;]+);base64/);
-            resolve({
-              mimeType: mimeMatch ? mimeMatch[1] : 'image/jpeg',
-              data: src.slice(commaIdx + 1)
-            });
-            return;
-          }
-        }
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
-          try {
-            const canvas = document.createElement('canvas');
-            const maxDim = 512;
-            let w = img.width;
-            let h = img.height;
-            if (w > maxDim || h > maxDim) {
-              if (w >= h) {
-                h = Math.round((h * maxDim) / w);
-                w = maxDim;
-              } else {
-                w = Math.round((w * maxDim) / h);
-                h = maxDim;
-              }
-            }
-            canvas.width = w;
-            canvas.height = h;
-            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
-            const dataUrl = canvas.toDataURL('image/jpeg', 0.75);
-            resolve({
-              mimeType: 'image/jpeg',
-              data: dataUrl.split(',')[1]
-            });
-          } catch (e) {
-            resolve(null);
-          }
-        };
-        img.onerror = () => {
-          if (fileId && !img.dataset.triedThumb) {
-            img.dataset.triedThumb = '1';
-            img.src = `https://drive.google.com/thumbnail?id=${fileId}&sz=w800`;
-          } else {
-            resolve(null);
-          }
-        };
-        img.src = src;
-      });
-    }
-
     // Keep image POSTs sequential; confirm a bounded group using shared GETs.
     async function processPhotoUploadQueue() {
       if (isUploadingPhotoQueue || !CLOUD_SYNC_URL || navigator.onLine === false || Date.now()<uploadRetryAt) return;
@@ -3351,128 +3055,51 @@
     async function runAiPhotoRanking(dayNum, evIdx) {
       if (isRunningAiRanking) return;
       const eventKey = `day_${dayNum}_ev_${evIdx}`;
-      const photos = (eventPhotosMap[eventKey] || []).filter((p) => !isPhotoUnavailable(p.id));
-      if (photos.length === 0) return;
-
+      const photos = (eventPhotosMap[eventKey] || []).filter(p => !isPhotoUnavailable(p.id));
+      if (!photos.length) return;
+      if (photos.some(p => p.isUploading || p.uploadFailed || !p.fileId) || (remoteUploadingMap[eventKey] || []).length) { alert('請等所有照片上傳完成後再評選。'); return; }
+      const passKey = 'family_ai_rank_pass_v1';
+      let pass = '';
+      try { pass = localStorage.getItem(passKey) || ''; } catch(e) {}
+      if (!/^\d{4}$/.test(pass)) {
+        pass = prompt('首次評選請輸入家庭四位數通行碼');
+        if (pass === null) return;
+        if (!/^\d{4}$/.test(pass)) { alert('請輸入四位數字'); return; }
+      }
       isRunningAiRanking = true;
-      const btnTextEl = document.getElementById(`ai-rank-btn-text-${dayNum}-${evIdx}`);
-      const originalText = btnTextEl ? btnTextEl.textContent : '照片評比';
-      if (btnTextEl) {
-        btnTextEl.innerHTML = '<i class="fa-solid fa-sparkles fa-spin mr-1"></i>評比中...';
-      }
-
+      const btn = document.getElementById(`ai-rank-btn-text-${dayNum}-${evIdx}`);
+      const original = btn?.textContent || '照片評比';
+      if (btn) btn.textContent = 'AI 評比中…';
+      const requestId = crypto.randomUUID();
+      const payload = {action:'rankPhotos',eventKey,requestId,pass,photoIds:photos.map(p=>p.id)};
       try {
-        const dayObj = itineraryData.find((d) => d.day === dayNum);
-        const eventTitle = dayObj?.events?.[evIdx]?.title || '日本家族旅遊';
-        const nowTs = Date.now();
-
-        // 1. 先執行本地高速畫面光影與構圖分析（約 0.15 秒內完成），同時支援有設定 API Key 時的雲端視覺分析
-        const [llmResults, localMetricsList] = await Promise.all([
-          evaluatePhotosWithGeminiLLM(photos, eventTitle),
-          Promise.all(photos.map((p, idx) => reAnalyzePhotoLocally(p, idx)))
-        ]);
-
-        const uniqueLocalComments = buildUniqueOralComments(localMetricsList);
-        const evaluatedCandidates = photos.map((p, idx) => {
-          const score = (llmResults && llmResults[p.id] && typeof llmResults[p.id].score === 'number')
-            ? llmResults[p.id].score
-            : uniqueLocalComments[idx].score;
-          const reason = (llmResults && llmResults[p.id] && llmResults[p.id].reason)
-            ? llmResults[p.id].reason
-            : uniqueLocalComments[idx].reason;
-          return { photo: p, score, reason };
-        });
-
-        evaluatedCandidates.sort((a, b) => Number(b.score) - Number(a.score));
-        const winnerItem = evaluatedCandidates[0];
-        const winner = winnerItem.photo;
-
-        // 2. 只有第 1 名保留皇冠、分數與聚焦讚美評語，其餘照片全部清空評語
-        for (let i = 0; i < photos.length; i++) {
-          const p = photos[i];
-          if (p.id === winner.id) {
-            p.aiScore = winnerItem.score;
-            p.aiReason = winnerItem.reason;
-            p.isEvaluated = true;
-            p.evaluatedAt = nowTs;
-          } else {
-            p.aiScore = null;
-            p.aiReason = '';
-            p.isEvaluated = false;
-            p.evaluatedAt = null;
-          }
-          await savePhotoRecordToDB(p);
-        }
-
-        eventAiWinners[eventKey] = winner.id;
-        if (!eventAiWinners.__winnerMeta) eventAiWinners.__winnerMeta = {};
-        eventAiWinners.__winnerMeta[eventKey] = {
-          id: winner.id,
-          score: winnerItem.score,
-          reason: winnerItem.reason,
-          evaluatedAt: nowTs
-        };
-        localStorage.setItem('jp2027_event_ai_winners', JSON.stringify(eventAiWinners));
-
-        // 3. 立即刷新本機小圖皇冠，並秒速將第 1 名 ID 與評比文字透過 JSON 同步通道推播給其他手機
-        renderEventPhotosGrid(dayNum, evIdx);
-        pushStateToCloud(true);
-
-        if (CLOUD_SYNC_URL) {
-          fetch(CLOUD_SYNC_URL, {
-            method: 'POST',
-            mode: 'no-cors',
-            keepalive: true,
-            body: JSON.stringify({
-              action: 'updatePhotoEvaluations',
-              eventKey,
-              winnerId: winner.id,
-              evaluations: photos.map((p) => ({
-                photoId: p.id,
-                aiScore: p.id === winner.id ? winnerItem.score : null,
-                aiReason: p.id === winner.id ? winnerItem.reason : '',
-                isEvaluated: p.id === winner.id,
-                evaluatedAt: p.id === winner.id ? nowTs : null
-              }))
-            })
-          }).catch(() => {});
-        }
-      } finally {
-        isRunningAiRanking = false;
-        if (btnTextEl) {
-          btnTextEl.textContent = originalText;
-        }
-      }
-    }
-
-    function reAnalyzePhotoLocally(photo, idx) {
-      return new Promise((resolve) => {
-        const hashFromId = String(photo.id || idx).split('').reduce((acc, ch) => acc + ch.charCodeAt(0) * 17, idx * 97);
-        const fallbackResult = () => ({
-          score: Number((85.5 + ((hashFromId % 135) / 10)).toFixed(1)),
-          isPortraitSubject: false,
-          tone: idx % 3 === 0 ? 'cool' : idx % 3 === 1 ? 'warm' : 'natural',
-          seed: hashFromId + idx * 31
-        });
-
-        const img = new Image();
-        img.crossOrigin = 'anonymous';
-        img.onload = () => {
+        // Opaque POST: never assume success; poll authoritative job status.
+        fetch(CLOUD_SYNC_URL,{method:'POST',mode:'no-cors',body:JSON.stringify(payload)}).catch(()=>{});
+        const deadline = Date.now()+180000;
+        while(Date.now()<deadline) {
+          await new Promise(r=>setTimeout(r,2000));
+          let job;
           try {
-            const c = document.createElement('canvas');
-            c.width = 96;
-            c.height = 72;
-            const ctx = c.getContext('2d');
-            ctx.drawImage(img, 0, 0, 96, 72);
-            const res = evaluatePhotoAesthetics(ctx, 96, 72, idx);
-            resolve({ ...res, seed: (res.seed || 0) + hashFromId });
-          } catch (e) {
-            resolve(fallbackResult());
+            const res=await fetch(`${CLOUD_SYNC_URL}?rankJob=${encodeURIComponent(requestId)}&t=${Date.now()}`,{cache:'no-store',signal:AbortSignal.timeout(10000)});
+            job=await res.json();
+          } catch(e) {continue;}
+          if(job.status==='error') {
+            if ((job.message||'').includes('通行碼錯誤')) { try { localStorage.removeItem(passKey); } catch(e) {} }
+            throw new Error(job.message || '評選失敗');
           }
-        };
-        img.onerror = () => resolve(fallbackResult());
-        img.src = photo.dataUrl;
-      });
+          if(job.status==='success') {
+            try { localStorage.setItem(passKey,pass); } catch(e) {}
+            await pullStateFromCloud();
+            return;
+          }
+        }
+        throw new Error('尚未收到評選確認，請稍後重新整理查看結果，不必立即重送。');
+      } catch(e) {alert(e.message || 'AI 評選失敗');}
+      finally {
+        isRunningAiRanking=false;
+        const current=document.getElementById(`ai-rank-btn-text-${dayNum}-${evIdx}`);
+        if(current) current.textContent=original;
+      }
     }
 
     // ==================== 匯率換算與記帳小本本邏輯 ====================
@@ -4599,7 +4226,7 @@
 
       if (badgeArea) {
         if (isWinner) {
-          const scoreLabel = typeof photo.aiScore === 'number' ? `（${photo.aiScore} 分）` : '';
+          const scoreLabel = '';
           badgeArea.innerHTML = `
             <span class="inline-flex items-center gap-1 bg-mustardLight text-[#9A630C] border border-[#E5C687] px-2.5 py-0.5 rounded-full">
               <i class="fa-solid fa-crown text-mustard"></i>
@@ -4615,7 +4242,7 @@
       if (detailBox) {
         if (isWinner) {
           const metaReason = eventAiWinners.__winnerMeta?.[eventKey]?.reason || '';
-          const finalReason = (photo.aiReason || metaReason || '構圖自然有溫度，光影層次與現場氛圍都捕捉得相當動人。').trim();
+          const finalReason = (photo.aiReason || metaReason || '尚無 AI 評語，請重新評選。').trim();
           detailBox.classList.remove('hidden');
           detailBox.innerHTML = finalReason
             .split('\n')
