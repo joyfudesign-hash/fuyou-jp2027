@@ -184,7 +184,7 @@ function updatePowers(){
  $('guard').disabled=terminal()||(!placingReward&&!ready.length)||goalCount>0;
  if(!ready.length||terminal()||goalCount)rewardMenuOpen=false;
  $('guard').classList.toggle('waiting',!key);$('guard').dataset.free=String(free);
- $('guardLabel').textContent=placingReward?'↶':free?'':owned.length?'×'+owned.length:upcoming?successfulDrops+'/'+upcoming[1]:'';
+ $('guardLabel').textContent=placingReward?'↶':free?'∞':owned.length?'×'+owned.length:upcoming?successfulDrops+'/'+upcoming[1]:'';
  $('guard').setAttribute('aria-label',placingReward?'收回事件卡':free?'事件卡，無限使用':'事件卡，持有 '+owned.length+' 張');
  $('guard').classList.toggle('active',!!placingReward||rewardMenuOpen);$('powerbar').classList.add('has-guard');
  $('guard').setAttribute('aria-expanded',String(rewardMenuOpen));
