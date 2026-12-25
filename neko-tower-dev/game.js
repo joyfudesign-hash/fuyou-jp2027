@@ -179,7 +179,7 @@ function updatePowers(){
 function cancelPower(){clearStackTaps();stopHold();powerMode=null;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;updateUI();}
 function powerMessage(){
  if(powerHint&&hintTime>0)return powerHint;
- return powerMode==='ice'?'點擊上方物件，冰封與下方的接觸處':powerMode==='blast'?'點擊要爆破的物件':pawTarget?'已選 '+pawTarget.type.name+(free?'，輕點物件或貓掌結束':'，可反覆輕推，完成後再按貓掌'):'點擊要輕推的物件';
+ return powerMode==='ice'?'點擊上方物件，冰封與下方的接觸處':powerMode==='blast'?'點擊要爆破的物件':pawTarget?'已選 '+pawTarget.type.name+'，輕點物件或貓掌結束':'點擊要輕推的物件';
 }
 function choosePower(mode){
  lastAimTap=null;clearStackTaps();
@@ -586,7 +586,7 @@ for(let b of document.querySelectorAll('[data-goal]'))b.addEventListener('click'
 $('continueGame').addEventListener('click',extendGoal);
 function pointer(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*(H+extra)/r.height-extra};}
 function locate(e){aimX(pointer(e).x);}
-// Shared aim touch routing; stack gestures remain practice-only.
+// Shared aim and stack gesture routing for both game modes.
 // A rotation session belongs to the first finger until it lifts.
 const touches=new Map();let gesture=null,gestureTimer=null,gestureRepeat=null,lastAimTap=null;
 const TAP_SLOP=12, DOUBLE_TAP_MS=330, DOUBLE_TAP_RADIUS=24, HIT_SLOP=9;
@@ -686,7 +686,6 @@ function rotatePractice(g){
 function startPractice(e,id){
  if(!validGesture()||touches.has(id))return;
  const t=touchPoint(e);t.started=performance.now();
- if(!free&&!gesture&&!t.aimHit)return;
  touches.set(id,t);
  if(gesture?.rotationSession){
   const g=gesture;
@@ -753,23 +752,22 @@ function finishPractice(e,id){
 // An explicit UI action cancels any queued gesture before running its handler.
 document.addEventListener('pointerdown',e=>{if(e.target!==canvas)clearGesture();},true);
 // Safari may synthesize native pinch gestures separately from TouchEvents.
-for(const name of ['gesturestart','gesturechange','gestureend'])canvas.addEventListener(name,e=>{if(free||gesture)e.preventDefault();},{passive:false});
-canvas.addEventListener('touchstart',e=>{if(!free&&!gesture&&(powerMode||phase!=='aim'||goalCount))return;e.preventDefault();for(const t of e.changedTouches)startPractice(t,t.identifier);},{passive:false});
-canvas.addEventListener('touchmove',e=>{if(!free&&!gesture)return;e.preventDefault();for(const t of e.changedTouches)movePractice(t,t.identifier);},{passive:false});
-canvas.addEventListener('touchend',e=>{if(!free&&!gesture)return;e.preventDefault();for(const t of e.changedTouches)finishPractice(t,t.identifier);},{passive:false});
-canvas.addEventListener('touchcancel',e=>{if(!free&&!gesture)return;e.preventDefault();clearGesture();},{passive:false});
+for(const name of ['gesturestart','gesturechange','gestureend'])canvas.addEventListener(name,e=>e.preventDefault(),{passive:false});
+canvas.addEventListener('touchstart',e=>{e.preventDefault();for(const t of e.changedTouches)startPractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)movePractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchend',e=>{e.preventDefault();for(const t of e.changedTouches)finishPractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchcancel',e=>{e.preventDefault();clearGesture();},{passive:false});
+// Ignore touch-generated PointerEvents to avoid running a selected tool twice.
 canvas.addEventListener('pointerdown',e=>{
- if(free){if(e.pointerType==='touch'||e.button!==0)return;e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}startPractice(e,'p'+e.pointerId);return;}
- if(e.pointerType==='touch'&&!powerMode)return;
- if(powerMode){let p=pointer(e),b=atBody(p.x,p.y);if(!b){powerHint='請點擊塔上的物件';hintTime=1;return;}if(powerMode==='blast')detonate(b);else if(powerMode==='ice')weld(b);else selectPaw(b);return;}
- if(phase!=='aim'||goalCount)return;dragging=true;canvas.setPointerCapture(e.pointerId);locate(e);
+ if(e.pointerType==='touch'||e.button!==0)return;
+ e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}startPractice(e,'p'+e.pointerId);
 });
-canvas.addEventListener('pointermove',e=>{if(free){if(e.pointerType!=='touch'){if(powerMode&&!gesture){const p=pointer(e);hoverBody=atBody(p.x,p.y);}movePractice(e,'p'+e.pointerId);}return;}if(e.pointerType==='touch'&&!powerMode)return;if(powerMode){let p=pointer(e);hoverBody=atBody(p.x,p.y);}else if(dragging)locate(e);});
-canvas.addEventListener('pointerup',e=>{if(free){if(e.pointerType!=='touch')finishPractice(e,'p'+e.pointerId);}else if(e.pointerType!=='touch')dragging=false;});
-for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(free){if(e.pointerType!=='touch'&&touches.has('p'+e.pointerId))clearGesture();}else if(e.pointerType!=='touch')dragging=false;});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;if(powerMode&&!gesture){const p=pointer(e);hoverBody=atBody(p.x,p.y);}movePractice(e,'p'+e.pointerId);});
+canvas.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')finishPractice(e,'p'+e.pointerId);});
+for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerType!=='touch'&&touches.has('p'+e.pointerId))clearGesture();});
 canvas.addEventListener('pointerleave',()=>hoverBody=null);
 window.addEventListener('blur',clearGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)clearGesture();});
-$('play').addEventListener('contextmenu',e=>{if(free)e.preventDefault();});
+$('play').addEventListener('contextmenu',e=>e.preventDefault());
 let keyboardRotated=false;
 window.addEventListener('keydown',e=>{
  if(!playing||!$('sheet').hidden)return;if(e.target.matches('input,select,textarea'))return;
@@ -794,7 +792,7 @@ $('close').onclick=$('resume').onclick=$('got').onclick=()=>panel();
 $('leave').onclick=home;
 $('homeBtn').onclick=()=>ask(home);$('reset').onclick=()=>ask(restart);
 $('no').onclick=$('menu').onclick=()=>panel('pause');
-$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent=free?'直接拖曳上方待放置物件，雙指扭轉可旋轉，單指點兩下放下；原有按鈕仍可使用。':'在天空左右拖曳移動物件。短按箭頭微調，長按加速，準備好就按「放下」。';$('guide').querySelectorAll('p')[1].textContent=free?'長按下方物件後左右挪移，放開停止施力，再輕點該物件解除選取。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。':'貓掌可選取物件並左右輕推，再按貓掌結束。冰封會黏合選取的物件和下方支撐物。爆破能移除物件，也會震動旁邊的塔。';$('rules').textContent=free?'點「選物」挑選貓咪或旅行小物。王牌不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。王牌歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
+$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent='直接拖曳上方待放置物件；第一指按住物件，第二指滑動旋轉，可反覆放開第二指再接續。單指點兩下放下；原有按鈕仍可使用。';$('guide').querySelectorAll('p')[1].textContent='長按下方物件後左右挪移，放開停止施力，再輕點該物件解除選取。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。';$('rules').textContent=free?'點「選物」挑選貓咪或旅行小物。王牌不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。王牌歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
 $('pick').onclick=()=>panel('choice');
 function pick(p){placingReward=null;rewardMenuOpen=false;nowPiece=p;aim=210;angle=0;panel();updateUI();message('左右拖曳，調整落點')}
 $('random').onclick=()=>pick(randPiece());
