@@ -82,3 +82,15 @@ button.next canvas{width:44px;height:35px;display:block;pointer-events:none}butt
 #sheet.compact-preview #choiceTitle{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 #sheet.compact-preview #close{right:2px;top:0;width:23px;height:23px;padding:0;margin:0;font-size:17px;line-height:23px;color:#8b6f50;transform:none;z-index:1}
 #sheet.compact-preview #previewDetail canvas{width:88px;max-width:100%;height:auto;margin:6px auto 0;cursor:pointer}
+
+/* Round 2.4: reference-matched icon proportions and complete control glyphs. */
+#powerbar button{padding:0}
+.power-icon{position:absolute;inset:1px;width:calc(100% - 2px);height:calc(100% - 2px);max-height:none;overflow:visible;filter:drop-shadow(0 1.5px 1px #244c3c55)}
+#powerbar button.active .power-icon,#powerbar button:active:not(:disabled) .power-icon{filter:drop-shadow(0 1.5px 1px #703b4d55)}
+.moves #left,.moves #right,.moves #ccw,.moves #cw{display:grid;place-items:center}
+.move-icon{display:block;width:clamp(20px,6cqw,27px);height:clamp(20px,6cqw,27px);flex:none;pointer-events:none;overflow:visible}
+
+/* Round 2.5: transparent artwork directly extracted from the approved image. */
+#powerbar .power-icon{object-fit:contain;object-position:center;filter:drop-shadow(0 1.8px 1.3px #17493877) drop-shadow(0 .4px .45px #1e514a35)}
+#powerbar button.active .power-icon,#powerbar button:active:not(:disabled) .power-icon{filter:drop-shadow(0 1.8px 1.3px #75304777) drop-shadow(0 .4px .45px #703b4d35)}
+.moves #left .move-icon,.moves #right .move-icon{width:clamp(22px,7.7cqw,34px);height:clamp(22px,7.7cqw,34px)}
