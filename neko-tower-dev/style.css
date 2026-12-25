@@ -69,3 +69,16 @@ button.next canvas{width:44px;height:35px;display:block;pointer-events:none}butt
 #pawControls button{transform:translate(-50%,-50%)}#pawControls button.key-down:not(:disabled),#pawControls button:active:not(:disabled){transform:translate(-50%,calc(-50% + 3px));box-shadow:inset 0 2px 5px #88401630,0 1px #ab805a}
 .moves button:disabled{box-shadow:none}
 @media(prefers-reduced-motion:reduce){#rewardOptions button{animation:none}}
+
+/* Round 2.2: original jade event-card palette, rose selected state. */
+#powerbar button{background:linear-gradient(180deg,#70c5ad 0%,#59b49b 55%,#44a18a 100%);border:1px solid #c8b899;color:#fff9ec;box-shadow:inset 0 0 0 2px #fff4d859,inset 0 1px 2px #ffffff7a,0 3px #397e70,0 5px 6px #805b3820;text-shadow:none}
+#powerbar button.active,#powerbar button:active:not(:disabled){background:linear-gradient(180deg,#e4a2b3,#ce8198 55%,#b96580);box-shadow:inset 0 0 0 2px #fff4d859,inset 0 1px 2px #ffffff70,0 3px #954e67,0 5px 6px #805b3820;color:#fff9ec;text-shadow:none}
+#powerbar button:active:not(:disabled){transform:translateY(2px);box-shadow:inset 0 0 0 2px #fff4d859,inset 0 2px 4px #76374d35,0 1px #954e67}
+#powerbar button:disabled{opacity:.52;box-shadow:none}
+.power-icon{display:block;width:min(76%,56px);height:78%;max-height:42px;pointer-events:none;overflow:visible}
+/* Challenge detail is an anchored compact popover, still blocks gestures and pauses simulation. */
+#sheet.compact-preview{background:transparent;backdrop-filter:none;-webkit-backdrop-filter:none;padding:0}
+#sheet.compact-preview article{position:absolute;top:var(--preview-top,112px);right:9px;width:116px;max-width:calc(100% - 18px);padding:7px 5px 5px;border:1px solid #dfcba4;border-radius:12px;background:#fff7e6;box-shadow:0 3px #b48e68,0 5px 12px #43322125;overflow:visible;min-height:0}
+#sheet.compact-preview #choiceTitle{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#sheet.compact-preview #close{right:2px;top:0;width:23px;height:23px;padding:0;margin:0;font-size:17px;line-height:23px;color:#8b6f50;transform:none;z-index:1}
+#sheet.compact-preview #previewDetail canvas{width:88px;max-width:100%;height:auto;margin:6px auto 0;cursor:pointer}

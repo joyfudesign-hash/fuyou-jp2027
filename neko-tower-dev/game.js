@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 2.1';
+const BUILD='V0.9.1 · Round 2.2';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
@@ -860,10 +860,20 @@ window.addEventListener('keydown',e=>{
 });
 window.addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){if(keyboardRotated)snapAngle();keyboardRotated=false;}});
 $('sound').addEventListener('change',()=>{if($('sound').checked)unlockAudio();});
+function positionCompactPreview(){
+ if(!$('sheet').classList.contains('compact-preview'))return;
+ const r=$('pick').getBoundingClientRect(),m=$('sheet').getBoundingClientRect();
+ $('sheet').style.setProperty('--preview-top',`${Math.max(0,r.bottom-m.top+4)}px`);
+}
+window.addEventListener('resize',positionCompactPreview);
 function panel(id){
  if(rewardMenuOpen){rewardMenuOpen=false;updatePowers();}
  clearGesture();
- stopHold();dragging=false;$('sheet').hidden=!id;
+ stopHold();dragging=false;
+ const compact=id==='choice'&&!free;
+ $('sheet').classList.toggle('compact-preview',compact);
+ $('sheet').hidden=!id;
+ if(compact)positionCompactPreview();
  for(const el of document.querySelectorAll('#sheet article>div'))el.hidden=el.id!==id;
 }
 function play(mode){free=mode;players=mode?1:players;playing=true;unlockAudio();panel();$('home').hidden=true;$('play').hidden=false;restart();fitStage();draw()}
@@ -899,7 +909,7 @@ function showChoice(target='next'){
  else{const c=$('detailArt').getContext('2d');c.clearRect(0,0,300,220);art(c,previewPiece(),150,110,0,false,2.5);}
 }
 $('pick').onclick=()=>{if(phase!=='aim'||powerMode||goalCount)return;showChoice();panel('choice');};
-$('sheet').addEventListener('click',e=>{if(e.target===$('sheet')&&!$('choice').hidden)panel();});
+$('sheet').addEventListener('click',e=>{if(! $('choice').hidden&&(e.target===$('sheet')||(!free&&e.target.closest('#previewDetail'))))panel();});
 $('chooseNext').onclick=()=>{if(free)showChoice('next');};
 $('chooseCurrent').onclick=()=>{if(free&&!placingReward)showChoice('current');};
 function pick(p){if(!free||phase!=='aim'||powerMode||goalCount||$('choice').hidden)return;
