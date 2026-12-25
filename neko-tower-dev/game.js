@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 2.6';
+const BUILD='V0.9.1 · Round 2.7';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
@@ -184,7 +184,7 @@ function updatePowers(){
  $('guard').disabled=terminal()||(!placingReward&&!ready.length)||goalCount>0;
  if(!ready.length||terminal()||goalCount)rewardMenuOpen=false;
  $('guard').classList.toggle('waiting',!key);$('guard').dataset.free=String(free);
- $('guardLabel').textContent=placingReward?'↶':free?'∞':owned.length?'×'+owned.length:upcoming?successfulDrops+'/'+upcoming[1]:'';
+ $('guardLabel').textContent=placingReward?'↶':free?'':owned.length?'×'+owned.length:upcoming?successfulDrops+'/'+upcoming[1]:'';
  $('guard').setAttribute('aria-label',placingReward?'收回事件卡':free?'事件卡，無限使用':'事件卡，持有 '+owned.length+' 張');
  $('guard').classList.toggle('active',!!placingReward||rewardMenuOpen);$('powerbar').classList.add('has-guard');
  $('guard').setAttribute('aria-expanded',String(rewardMenuOpen));
