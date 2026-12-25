@@ -586,8 +586,8 @@ for(let b of document.querySelectorAll('[data-goal]'))b.addEventListener('click'
 $('continueGame').addEventListener('click',extendGoal);
 function pointer(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*(H+extra)/r.height-extra};}
 function locate(e){aimX(pointer(e).x);}
-// Practice-only routing. TouchEvents deliver the whole multi-touch sequence;
-// mouse/pen use the same state machine. Challenge keeps its legacy input.
+// Shared aim touch routing; stack gestures remain practice-only.
+// A rotation session belongs to the first finger until it lifts.
 const touches=new Map();let gesture=null,gestureTimer=null,gestureRepeat=null,lastAimTap=null;
 const TAP_SLOP=12, DOUBLE_TAP_MS=330, DOUBLE_TAP_RADIUS=24, HIT_SLOP=9;
 // Stack taps use a separate sequence: two points choose direction; a third
@@ -641,7 +641,7 @@ function recordStackTap(t){
 }
 function stopGestureTimers(){clearTimeout(gestureTimer);clearInterval(gestureRepeat);gestureTimer=gestureRepeat=null;}
 function clearGesture(){stopGestureTimers();clearStackTaps();touches.clear();gesture=null;dragging=false;lastAimTap=null;}
-function validGesture(){return free&&playing&&$('sheet').hidden&&!terminal();}
+function validGesture(){return playing&&$('sheet').hidden&&!terminal();}
 function polyDistance(x,y,poly){
  let pos=false,neg=false,d=Infinity;
  for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,c=dx*(y-a.y)-dy*(x-a.x);pos||=c>1e-7;neg||=c< -1e-7;
@@ -685,7 +685,15 @@ function rotatePractice(g){
 }
 function startPractice(e,id){
  if(!validGesture()||touches.has(id))return;
- const t=touchPoint(e);t.started=performance.now();touches.set(id,t);
+ const t=touchPoint(e);t.started=performance.now();
+ if(!free&&!gesture&&!t.aimHit)return;
+ touches.set(id,t);
+ if(gesture?.rotationSession){
+  const g=gesture;
+  if(!g.released&&!g.invalid&&g.points.length===1&&touches.size===2){g.points.push(t);g.rotating=true;g.bearing=Math.hypot(t.endX-g.points[0].endX,t.endY-g.points[0].endY)>=12?rotationBearing(...g.points):null;}
+  else {g.invalid=true;g.rotating=false;}
+  return;
+ }
  if(!gesture){
   // Allow a second directional tap in empty space, but never use an aim
   // hit as a stack tap. Suspend the pending decision while a tap is down.
@@ -697,7 +705,7 @@ function startPractice(e,id){
  if(g.points.length>1){
   dragging=false;lastAimTap=null;clearStackTaps();
   if(g.points.length===2&&g.route==='aim'&&!g.mode&&!g.held&&!g.released&&phase==='aim'&&!goalCount){
-   g.rotating=true;g.bearing=Math.hypot(g.points[1].x-g.points[0].x,g.points[1].y-g.points[0].y)>=12?rotationBearing(...g.points):null;
+   g.rotationSession=true;g.rotating=true;g.bearing=Math.hypot(g.points[1].endX-g.points[0].endX,g.points[1].endY-g.points[0].endY)>=12?rotationBearing(...g.points):null;
   }else{g.invalid=true;g.rotating=false;}
   return;
  }
@@ -708,13 +716,21 @@ function movePractice(e,id){
  const t=touches.get(id),g=gesture;if(!t||!g)return;
  t.endX=e.clientX;t.endY=e.clientY;const distance=Math.hypot(t.endX-t.x,t.endY-t.y);
  if(distance>TAP_SLOP){g.moved=true;lastAimTap=null;clearStackTaps();if(!g.held)clearTimeout(gestureTimer);}
- if(g.rotating){rotatePractice(g);return;}
+ if(g.rotationSession){if(g.rotating)rotatePractice(g);return;}
  if(g.points.length===1&&dragging&&g.route==='aim'&&!g.held&&g.moved)aimX(pointer(e).x+t.offset);
 }
 function ensurePower(mode){if(powerMode!==mode)choosePower(mode);return powerMode===mode;}
 function finishPractice(e,id){
  const t=touches.get(id),g=gesture;if(!t||!g)return;
- movePractice(e,id);touches.delete(id);stopGestureTimers();dragging=false;g.released=true;
+ movePractice(e,id);touches.delete(id);stopGestureTimers();dragging=false;
+ if(g.rotationSession){
+  g.rotating=false;g.bearing=null;lastAimTap=null;clearStackTaps();
+  if(t===g.points[0])g.released=true;
+  else if(t===g.points[1])g.points.splice(1,1);
+  if(!touches.size)gesture=null;
+  return;
+ }
+ g.released=true;
  if(touches.size)return;
  gesture=null;if(!validGesture()||g.invalid){lastAimTap=null;clearStackTaps();return;}
  if(g.held||g.points.length>1){clearStackTaps();lastAimTap=null;return;}
@@ -735,21 +751,22 @@ function finishPractice(e,id){
  }else{lastAimTap=null;clearStackTaps();}
 }
 // An explicit UI action cancels any queued gesture before running its handler.
-document.addEventListener('pointerdown',e=>{if(free&&e.target!==canvas)clearGesture();},true);
+document.addEventListener('pointerdown',e=>{if(e.target!==canvas)clearGesture();},true);
 // Safari may synthesize native pinch gestures separately from TouchEvents.
-for(const name of ['gesturestart','gesturechange','gestureend'])canvas.addEventListener(name,e=>{if(free)e.preventDefault();},{passive:false});
-canvas.addEventListener('touchstart',e=>{if(!free)return;e.preventDefault();for(const t of e.changedTouches)startPractice(t,t.identifier);},{passive:false});
-canvas.addEventListener('touchmove',e=>{if(!free)return;e.preventDefault();for(const t of e.changedTouches)movePractice(t,t.identifier);},{passive:false});
-canvas.addEventListener('touchend',e=>{if(!free)return;e.preventDefault();for(const t of e.changedTouches)finishPractice(t,t.identifier);},{passive:false});
-canvas.addEventListener('touchcancel',e=>{if(!free)return;e.preventDefault();clearGesture();},{passive:false});
+for(const name of ['gesturestart','gesturechange','gestureend'])canvas.addEventListener(name,e=>{if(free||gesture)e.preventDefault();},{passive:false});
+canvas.addEventListener('touchstart',e=>{if(!free&&!gesture&&(powerMode||phase!=='aim'||goalCount))return;e.preventDefault();for(const t of e.changedTouches)startPractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchmove',e=>{if(!free&&!gesture)return;e.preventDefault();for(const t of e.changedTouches)movePractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchend',e=>{if(!free&&!gesture)return;e.preventDefault();for(const t of e.changedTouches)finishPractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchcancel',e=>{if(!free&&!gesture)return;e.preventDefault();clearGesture();},{passive:false});
 canvas.addEventListener('pointerdown',e=>{
  if(free){if(e.pointerType==='touch'||e.button!==0)return;e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}startPractice(e,'p'+e.pointerId);return;}
+ if(e.pointerType==='touch'&&!powerMode)return;
  if(powerMode){let p=pointer(e),b=atBody(p.x,p.y);if(!b){powerHint='請點擊塔上的物件';hintTime=1;return;}if(powerMode==='blast')detonate(b);else if(powerMode==='ice')weld(b);else selectPaw(b);return;}
  if(phase!=='aim'||goalCount)return;dragging=true;canvas.setPointerCapture(e.pointerId);locate(e);
 });
-canvas.addEventListener('pointermove',e=>{if(free){if(e.pointerType!=='touch'){if(powerMode&&!gesture){const p=pointer(e);hoverBody=atBody(p.x,p.y);}movePractice(e,'p'+e.pointerId);}return;}if(powerMode){let p=pointer(e);hoverBody=atBody(p.x,p.y);}else if(dragging)locate(e);});
-canvas.addEventListener('pointerup',e=>{if(free){if(e.pointerType!=='touch')finishPractice(e,'p'+e.pointerId);}else dragging=false;});
-for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(free){if(e.pointerType!=='touch'&&touches.has('p'+e.pointerId))clearGesture();}else dragging=false;});
+canvas.addEventListener('pointermove',e=>{if(free){if(e.pointerType!=='touch'){if(powerMode&&!gesture){const p=pointer(e);hoverBody=atBody(p.x,p.y);}movePractice(e,'p'+e.pointerId);}return;}if(e.pointerType==='touch'&&!powerMode)return;if(powerMode){let p=pointer(e);hoverBody=atBody(p.x,p.y);}else if(dragging)locate(e);});
+canvas.addEventListener('pointerup',e=>{if(free){if(e.pointerType!=='touch')finishPractice(e,'p'+e.pointerId);}else if(e.pointerType!=='touch')dragging=false;});
+for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(free){if(e.pointerType!=='touch'&&touches.has('p'+e.pointerId))clearGesture();}else if(e.pointerType!=='touch')dragging=false;});
 canvas.addEventListener('pointerleave',()=>hoverBody=null);
 window.addEventListener('blur',clearGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)clearGesture();});
 $('play').addEventListener('contextmenu',e=>{if(free)e.preventDefault();});
