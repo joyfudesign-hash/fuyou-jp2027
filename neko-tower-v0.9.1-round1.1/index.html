@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-Hant"><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>貓咪疊疊樂 · 富士山下 V0.9.1 Round 1.1</title><link rel="stylesheet" href="./style.css">
+</head><body><main>
+<section id="home">
+<div id="petals"></div>
+<div class="logo"><div>✿　富 士 山 下　✿</div><h1>貓咪<span>疊疊</span>樂</h1><b>N E K O　T O W E R</b></div>
+<div class="start"><button class="mint" id="free">自由練習場</button><button class="orange" id="challenge">高度挑戰</button></div>
+</section>
+<section id="play" hidden="">
+<header><button id="menu" aria-label="暫停選單">☰</button><div><strong id="turn">自由練習場</strong><div id="lives" hidden=""><span class="">♥</span></div></div><div class="flex"></div><button id="pick" class="mint">選物</button><button id="backstep" disabled="">復原</button><div id="stats" hidden=""><b id="score">0</b> 個　<span id="goalText">輕鬆 · 500</span><div class="bar" aria-valuenow="0"><i id="goalFill" style="width: 0%;"></i></div></div></header>
+<div class="stage" data-target="false"><canvas width="840" height="1156" id="game" aria-label="左右拖曳調整落點"></canvas>
+<div class="readout"><strong id="pieceName">上野</strong>　<span id="angleReadout">0°</span><div id="pieceDesc">沉穩的老大 · 寬厚身形</div></div><div class="next">下一個 <b id="nextName">賓士貓</b></div>
+<div id="pawControls" hidden=""><button id="pawLeft">◀</button><button id="pawRight">▶</button></div>
+<div id="notice" role="status" class="notice ">選好落點，開始疊！</div>
+<div id="goalCountdown" hidden=""><strong id="countNum">3</strong></div>
+<div id="gameOver" class="overlay" hidden=""><article><h2 id="overTitle"></h2><p id="overText"></p><div id="rescueChoices"></div><button class="mint" id="continueGame">繼續挑戰</button><button id="again">再玩一局</button><button id="leave">回首頁</button></article></div>
+</div>
+<footer>
+<div class="tools"><div id="powerbar" class="has-guard">
+<button id="paw" disabled="" aria-pressed="false"><i>🐾</i>貓掌</button><button id="ice" disabled="" aria-pressed="false"><i>❄️</i>冰封</button><button id="blast" disabled="" aria-pressed="false"><i>💥</i>爆破</button>
+<button id="guard" class=""><b id="guardTitle">王牌</b><small id="guardLabel">∞</small></button></div>
+<div id="rewardOptions" hidden=""><button id="reward-guard">斜板</button><button id="reward-plank">橫板</button><button id="reward-tee">T 板</button><button id="reward-arch">ㄇ板</button></div></div>
+<div class="moves"><button id="left" aria-label="左移">◀</button><button id="right" aria-label="右移">▶</button><button id="ccw" aria-label="左轉">↶</button><button id="cw" aria-label="右轉">↷</button><button id="drop" class="orange">放下！</button></div>
+</footer></section>
+<button id="audio" aria-label="切換音效" aria-pressed="true"><svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9h4l5-4v14l-5-4H3z"></path><path d="M16 8q4 4 0 8M19 5q7 7 0 14"></path></svg></button>
+<section id="sheet" class="overlay" hidden=""><article><button id="close" aria-label="關閉">×</button>
+<div id="setup" hidden=""><h2>高度挑戰</h2><p>一起疊到彩帶，保持平衡 3 秒！</p><h3>同一支手機輪流玩</h3><div class="row"><button data-n="1" class="active" aria-pressed="true">1 人</button><button data-n="2" aria-pressed="false">2 人</button><button data-n="3" aria-pressed="false">3 人</button><button data-n="4" aria-pressed="false">4 人</button></div><h3>選擇目標高度</h3><div class="row"><button data-goal="500" class="active" aria-pressed="true">輕鬆<br>500</button><button data-goal="900" aria-pressed="false">進階<br>900</button><button data-goal="1500" aria-pressed="false">挑戰<br>1500</button></div><p id="record"></p><button class="orange" id="begin">開始挑戰</button></div>
+<div id="choice" hidden=""><h2>這次想疊什麼？</h2><div id="catalog"></div><button id="random" class="mint">隨機取物</button></div>
+<div id="pause" hidden=""><h2>休息一下</h2><button class="mint" id="resume">繼續玩</button><button id="help">玩法說明</button><button id="reset">重新開始</button><button id="homeBtn">回首頁</button></div>
+<div id="guide" hidden=""><h2>怎麼玩？</h2><p>在天空左右拖曳移動物件。短按箭頭微調，長按加速，準備好就按「放下」。</p><p>貓掌可選取物件並左右輕推，再按貓掌結束。冰封會黏合選取的物件和下方支撐物。爆破能移除物件，也會震動旁邊的塔。</p><p id="rules"></p><button id="got" class="mint">知道了</button></div>
+<div id="confirm" hidden=""><h2 id="question"></h2><p>這局的堆疊將會清空。</p><button class="orange" id="yes">確定</button><button id="no">取消</button></div>
+</article></section>
+<div hidden=""><input id="sound" type="checkbox" checked=""><input id="fastMilestones" type="checkbox"><canvas id="pieceView" width="190" height="164"></canvas><i id="progress">0</i><i id="pawLabel">反覆輕推</i><i id="iceLabel">黏合上下物件</i><i id="blastLabel">點選物件</i><i id="rewardStatus" hidden=""></i></div>
+</main><script src="./physics.js"></script><script src="./audio-data.js"></script><script src="./game.js"></script></body></html>
