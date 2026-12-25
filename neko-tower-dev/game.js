@@ -1,6 +1,8 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
+const BUILD='V0.9.1 · Round 1.5';
+for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
 const catPoly=[[-37,-27],[-21,-32],[21,-32],[37,-27],[41,-7],[38,13],[28,24],[-28,24],[-38,13],[-41,-7]];
@@ -179,7 +181,7 @@ function updatePowers(){
 function cancelPower(){clearStackTaps();stopHold();powerMode=null;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;updateUI();}
 function powerMessage(){
  if(powerHint&&hintTime>0)return powerHint;
- return powerMode==='ice'?'點擊上方物件，冰封與下方的接觸處':powerMode==='blast'?'點擊要爆破的物件':pawTarget?'已選 '+pawTarget.type.name+'，輕點物件或貓掌結束':'點擊要輕推的物件';
+ return powerMode==='ice'?'點擊上方物件，冰封與下方的接觸處':powerMode==='blast'?'點擊要爆破的物件':pawTarget?'已選 '+pawTarget.type.name+'，輕點物件、空白或貓掌結束':'點擊要輕推的物件';
 }
 function choosePower(mode){
  lastAimTap=null;clearStackTaps();
@@ -490,18 +492,9 @@ function draw(){
  }
  for(let b of bodies.slice(1)){
   art(ctx,b.type,b.x,b.y,b.angle);
-  const bonded=bonds.some(([a,c])=>a===b||c===b),eligible=powerMode==='ice'&&!!iceSupport(b);
-  if(bonded||powerMode){
+  const eligible=powerMode==='ice'&&!!iceSupport(b);
+  if(powerMode){
    ctx.save();ctx.beginPath();b.verts.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));ctx.closePath();
-   if(bonded&&!free){
-    ctx.save();ctx.clip();
-    const frost=ctx.createLinearGradient(b.minX,b.minY,b.maxX,b.maxY);frost.addColorStop(0,'#c6f6ffb8');frost.addColorStop(.45,'#43bff15b');frost.addColorStop(1,'#2c91d77c');
-    ctx.fillStyle=frost;ctx.fillRect(b.minX-2,b.minY-2,b.maxX-b.minX+4,b.maxY-b.minY+4);
-    // Crisp ice facets across the actual polygon, while the character stays recognizable.
-    line(ctx,[[b.minX-5,b.minY+13],[b.minX+17,b.minY+4],[b.x+2,b.y+1],[b.maxX+4,b.minY+7]],'#e9fdffb0',1.7);
-    line(ctx,[[b.minX,b.maxY-10],[b.x-4,b.y+7],[b.x+16,b.maxY],[b.maxX,b.maxY-6]],'#b9f5ffb7',1.5);
-    ctx.restore();ctx.strokeStyle='#137fb4';ctx.lineWidth=5;ctx.lineJoin='round';ctx.stroke();ctx.strokeStyle='#96efff';ctx.lineWidth=2.5;ctx.stroke();
-   }
    if(powerMode==='blast'||powerMode==='paw'||eligible){
     const chosen=b===hoverBody||b===pawTarget;ctx.strokeStyle=powerMode==='blast'?(chosen?'#c14f25':'#f6a85f'):powerMode==='paw'?(chosen?'#4a7837':'#93ba63'):(chosen?'#298cb4':'#76cee9');
     ctx.lineWidth=chosen?4:2;ctx.setLineDash(chosen?[]:[4,4]);ctx.stroke();
@@ -509,13 +502,11 @@ function draw(){
    ctx.restore();
   }
  }
- if(free){for(const [a,b] of bonds)drawCrystal(a,b);
-  if(powerMode==='paw'&&pawTarget){ctx.save();path(ctx,pawTarget.verts.map(v=>[v.x,v.y]));ctx.strokeStyle='#4a7837';ctx.lineWidth=3;ctx.stroke();ctx.restore();}
- }else for(let [a,b] of bonds){
-  const x=(a.x+b.x)/2,y=(a.y+b.y)/2;ctx.save();
-  ellipse(ctx,x,y,10,10,'#1786bc');ellipse(ctx,x,y,7.6,7.6,'#c6f9ff');
-  ctx.translate(x,y);for(let i=0;i<3;i++){ctx.rotate(Math.PI/3);line(ctx,[[-5,0],[5,0]],'#277da8',1.6);}ctx.restore();
- }
+ // Render the same crystal skin in both modes; only actual ice-bond members.
+ const crystals=new Map();
+ for(const pair of bonds)for(const b of pair){if(!bodies.includes(b))continue;const root=rootOf(b);if(!crystals.has(root))crystals.set(root,new Set());crystals.get(root).add(b);}
+ for(const members of crystals.values())drawCrystal([...members]);
+ if(powerMode==='paw'&&pawTarget){ctx.save();path(ctx,pawTarget.verts.map(v=>[v.x,v.y]));ctx.strokeStyle='#4a7837';ctx.lineWidth=3;ctx.stroke();ctx.restore();}
  for(let e of effects){
   let t=e.t;ctx.save();ctx.globalAlpha=Math.max(0,1-t/.65);ctx.strokeStyle=e.kind==='ice'?'#78d5f6':e.kind==='paw'?'#84ad57':e.kind==='guard'?'#f6d174':'#f2a249';ctx.lineWidth=4*(1-t/.65)+1;ctx.beginPath();ctx.arc(e.x,e.y,12+t*117,0,Math.PI*2);ctx.stroke();
   for(let p of e.particles)ellipse(ctx,e.x+p.vx*t,e.y+p.vy*t+70*t*t,p.r,p.r,'#c95d37');
@@ -526,24 +517,66 @@ function draw(){
 
  ctx.restore();
 }
-// Render-only crystal shell around the two original rigid bodies. No physics changes.
-function drawCrystal(a,b){
- const points=[...a.verts,...b.verts].map(v=>[v.x,v.y]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]);
- const cross=(o,p,q)=>(p[0]-o[0])*(q[1]-o[1])-(p[1]-o[1])*(q[0]-o[0]);
- const half=ps=>{const h=[];for(const p of ps){while(h.length>1&&cross(h[h.length-2],h[h.length-1],p)<=0)h.pop();h.push(p);}return h;};
- const hull=[...half(points).slice(0,-1),...half(points.slice().reverse()).slice(0,-1)];if(hull.length<3)return;
- const cx=(a.x+b.x)/2,cy=(a.y+b.y)/2,outer=hull.map(([x,y])=>{const d=Math.hypot(x-cx,y-cy)||1;return [x+(x-cx)/d*3,y+(y-cy)/d*3];});
- const inner=outer.map(([x,y])=>[x+(cx-x)*.17,y+(cy-y)*.17]);
- const minX=Math.min(...outer.map(v=>v[0])),maxX=Math.max(...outer.map(v=>v[0])),minY=Math.min(...outer.map(v=>v[1])),maxY=Math.max(...outer.map(v=>v[1]));
- ctx.save();ctx.lineJoin='round';path(ctx,outer);const g=ctx.createLinearGradient(minX,minY,maxX,maxY);g.addColorStop(0,'#e6fbff77');g.addColorStop(.48,'#b4e4f331');g.addColorStop(1,'#50b2d766');ctx.fillStyle=g;ctx.fill();ctx.clip();
+// Render-only skin: offset each convex collision polygon a little, then draw
+// their UNION, not a convex hull around the group. Concavities stay open.
+// No new bodies, collision polygons, masses, impulses or physics parameters.
+const ICE_RIM=1.8,ICE_CORNER_CAP=2.8;
+const cross2=(ax,ay,bx,by)=>ax*by-ay*bx;
+function crystalPolygon(body){
+ let v=body.verts.map(p=>[p.x,p.y]);
+ const area=v.reduce((sum,p,i)=>{const q=v[(i+1)%v.length];return sum+cross2(...p,...q);},0);
+ if(area<0)v.reverse(); // All paths same winding for a nonzero-fill union.
+ const normal=(p,q)=>{const dx=q[0]-p[0],dy=q[1]-p[1],d=Math.hypot(dx,dy)||1;return [dy/d,-dx/d];};
+ const outer=[];
+ for(let i=0;i<v.length;i++){
+  const p=v[i],u=normal(v[(i+v.length-1)%v.length],p),w=normal(p,v[(i+1)%v.length]);
+  const k=ICE_RIM/Math.max(1e-6,1+u[0]*w[0]+u[1]*w[1]),dx=(u[0]+w[0])*k,dy=(u[1]+w[1])*k;
+  if(Math.hypot(dx,dy)<=ICE_CORNER_CAP)outer.push([p[0]+dx,p[1]+dy]);
+  else outer.push([p[0]+u[0]*ICE_RIM,p[1]+u[1]*ICE_RIM],[p[0]+w[0]*ICE_RIM,p[1]+w[1]*ICE_RIM]);
+ }
+ return outer;
+}
+// Clip a segment against a convex polygon; the covered interval is hidden
+// from the outer border. Coincident same-facing edges keep one copy.
+function coveredInterval(a,b,poly,keepCoincident){
+ let lo=0,hi=1;const dx=b[0]-a[0],dy=b[1]-a[1];
+ for(let i=0;i<poly.length;i++){
+  const p=poly[i],q=poly[(i+1)%poly.length],ex=q[0]-p[0],ey=q[1]-p[1];
+  const c=cross2(ex,ey,a[0]-p[0],a[1]-p[1]),d=cross2(ex,ey,dx,dy);
+  if(Math.abs(d)<1e-8){if(c< -1e-7)return null;if(Math.abs(c)<1e-7&&keepCoincident&&ex*dx+ey*dy>0)return null;continue;}
+  const t=-c/d;if(d>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+  if(hi-lo<=1e-7)return null;
+ }
+ return [lo,hi];
+}
+function crystalEdges(polys){
+ const edges=[];
+ for(let i=0;i<polys.length;i++)for(let j=0;j<polys[i].length;j++){
+  const a=polys[i][j],b=polys[i][(j+1)%polys[i].length];let open=[[0,1]];
+  for(let k=0;k<polys.length&&open.length;k++)if(k!==i){
+   const cut=coveredInterval(a,b,polys[k],i<k);if(!cut)continue;
+   const [l,h]=cut;open=open.flatMap(([s,e])=>h<=s||l>=e?[[s,e]]:[...(l>s?[[s,l]]:[]),...(h<e?[[h,e]]:[])]);
+  }
+  const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  for(const [s,e] of open)if(e-s>1e-6)edges.push([at(s),at(e)]);
+ }
+ return edges;
+}
+function drawCrystal(members){
+ const polys=members.map(crystalPolygon),points=polys.flat();if(!points.length)return;
+ const minX=Math.min(...points.map(v=>v[0])),maxX=Math.max(...points.map(v=>v[0])),minY=Math.min(...points.map(v=>v[1])),maxY=Math.max(...points.map(v=>v[1]));
+ ctx.save();ctx.lineJoin='round';ctx.beginPath();
+ for(const poly of polys){poly.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();}
+ const g=ctx.createLinearGradient(minX,minY,maxX,maxY);g.addColorStop(0,'#e6fbff77');g.addColorStop(.48,'#b4e4f331');g.addColorStop(1,'#50b2d766');ctx.fillStyle=g;ctx.fill();ctx.clip();
  const tones=['#e8fdff91','#81c9e166','#f3ffff75','#58a6c75e'];
- for(let i=0;i<outer.length;i++){const j=(i+1)%outer.length;path(ctx,[outer[i],outer[j],inner[j],inner[i]]);ctx.fillStyle=tones[i%tones.length];ctx.fill();line(ctx,[outer[i],inner[i],inner[j]],'#eaffffb3',1.05);}
- const q=[cx+(a.x-b.x)*.12,cy+(a.y-b.y)*.12];
- for(let i=0;i<inner.length;i+=3){const j=(i+2)%inner.length;path(ctx,[inner[i],q,inner[j]]);ctx.fillStyle=i%2?'#b3e9ff1a':'#ffffff28';ctx.fill();line(ctx,[inner[i],q,inner[j]],'#e7faff65',.8);}
- ctx.restore();ctx.save();path(ctx,outer);ctx.lineJoin='round';ctx.strokeStyle='#287c9bd9';ctx.lineWidth=3.0;ctx.stroke();ctx.strokeStyle='#e8fbffe6';ctx.lineWidth=1.15;ctx.stroke();
- // Static small glints at upper and side facets, no distracting animation.
- for(const i of [0,Math.floor(outer.length/2)]){const [x,y]=outer[i];line(ctx,[[x-3,y],[x+3,y]],'#ffffffd9',1.1);line(ctx,[[x,y-3],[x,y+3]],'#ffffffd9',1.1);}
- ctx.restore();
+ for(let n=0;n<polys.length;n++){
+  const outer=polys[n],cx=members[n].x,cy=members[n].y,inner=outer.map(([x,y])=>[x+(cx-x)*.17,y+(cy-y)*.17]);
+  for(let i=0;i<outer.length;i++){const j=(i+1)%outer.length;path(ctx,[outer[i],outer[j],inner[j],inner[i]]);ctx.fillStyle=tones[i%tones.length];ctx.fill();line(ctx,[outer[i],inner[i],inner[j]],'#eaffffb3',1.05);}
+  const q=[cx,cy];for(let i=0;i<inner.length;i+=3){const j=(i+2)%inner.length;path(ctx,[inner[i],q,inner[j]]);ctx.fillStyle=i%2?'#b3e9ff1a':'#ffffff28';ctx.fill();line(ctx,[inner[i],q,inner[j]],'#e7faff65',.8);}
+ }
+ ctx.restore();ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();
+ for(const [a,b] of crystalEdges(polys)){ctx.moveTo(...a);ctx.lineTo(...b);}
+ ctx.strokeStyle='#287c9bd9';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#e8fbffe6';ctx.lineWidth=1.15;ctx.stroke();ctx.restore();
 }
 function animate(ts){
  if(!playing||!$('sheet').hidden||document.hidden){lastTs=0;frame=requestAnimationFrame(animate);return}
@@ -742,6 +775,8 @@ function finishPractice(e,id){
   else recordStackTap(t);
   return;
  }
+ // An empty tap exits an already selected nudge, taking priority over queued stack taps.
+ if(g.route==='empty'&&powerMode==='paw'&&pawTarget){lastAimTap=null;cancelPower();message('已完成微調');return;}
  if(g.route==='empty'&&stackTaps.length){lastAimTap=null;recordStackTap(t);return;}
  if(g.route==='aim'&&!powerMode&&phase==='aim'&&!goalCount&&activePiece()===t.aimPiece&&placingReward===t.aimReward){
   clearStackTaps();const now=performance.now(),prev=lastAimTap;
@@ -792,7 +827,7 @@ $('close').onclick=$('resume').onclick=$('got').onclick=()=>panel();
 $('leave').onclick=home;
 $('homeBtn').onclick=()=>ask(home);$('reset').onclick=()=>ask(restart);
 $('no').onclick=$('menu').onclick=()=>panel('pause');
-$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent='直接拖曳上方待放置物件；第一指按住物件，第二指滑動旋轉，可反覆放開第二指再接續。單指點兩下放下；原有按鈕仍可使用。';$('guide').querySelectorAll('p')[1].textContent='長按下方物件後左右挪移，放開停止施力，再輕點該物件解除選取。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。';$('rules').textContent=free?'點「選物」挑選貓咪或旅行小物。王牌不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。王牌歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
+$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent='直接拖曳上方待放置物件；第一指按住物件，第二指滑動旋轉，可反覆放開第二指再接續。單指點兩下放下；原有按鈕仍可使用。';$('guide').querySelectorAll('p')[1].textContent='長按下方物件後左右挪移，放開停止施力，再輕點該物件或畫面空白處解除選取。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。';$('rules').textContent=free?'點「選物」挑選貓咪或旅行小物。王牌不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。王牌歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
 $('pick').onclick=()=>panel('choice');
 function pick(p){placingReward=null;rewardMenuOpen=false;nowPiece=p;aim=210;angle=0;panel();updateUI();message('左右拖曳，調整落點')}
 $('random').onclick=()=>pick(randPiece());

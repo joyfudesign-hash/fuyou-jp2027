@@ -41,3 +41,7 @@ article button{padding:11px;margin:5px 2px}article button.mint,article button.or
 
 /* Prevent iOS callouts and selection during play. */
 #play,#play *{-webkit-user-select:none;-webkit-touch-callout:none;user-select:none}
+
+/* Version is supplied by the loaded game script, not a static HTML label. */
+#version{position:absolute;bottom:max(2%,env(safe-area-inset-bottom));width:100%;font-size:11px;color:#45635d;text-shadow:0 1px #fff9df;pointer-events:none}
+.pause-version{font-size:11px;color:#806b54;margin:-7px 0 9px}
