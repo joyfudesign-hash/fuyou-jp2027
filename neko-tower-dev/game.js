@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 1.6';
+const BUILD='V0.9.1 · Round 1.7';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
@@ -20,6 +20,23 @@ const pieces=[
  {name:'黑貓',desc:'純黑毛色 · 金黃色眼睛',kind:'cat',color:'#252d32',light:'#303940',poly:catPoly.map(([x,y])=>[x*.95,y]),density:1},
  {name:'白貓',desc:'純白毛色 · 淡藍色眼睛',kind:'cat',color:'#fffdf7',light:'#fffdf7',poly:catPoly.map(([x,y])=>[x*.96,y*.96]),density:.94}
 ];
+// Calibrated against the existing atlas at its original draw size. The original
+// bounding boxes remain the art anchors, and original mass/inertia are retained.
+const calibratedPolys=[[[44.63,10.14],[41.64,16.71],[35.4,21.01],[24.12,23.06],[-11.93,23.58],[-32.68,22.03],[-38.41,19.74],[-41.91,16.73],[-44.9,9.13],[-44.35,0.71],[-41.04,-9.56],[-28.6,-32.5],[-24.87,-35.48],[25.66,-35.22],[28.31,-32.26],[40.77,-10.34],[44.63,2.25]],[[31.08,-11.25],[33.91,-3.29],[34.78,8.17],[33.5,12.53],[30.29,16.68],[26.44,18.98],[19.5,20.61],[-13.38,21.08],[-24.05,19.91],[-30.73,16.43],[-33.06,13.47],[-34.56,9.1],[-34.13,-2.12],[-31.73,-9.84],[-21.47,-31.45],[-19.44,-32.76],[18.39,-32.99],[20.17,-32.35]],[[20.96,-27.22],[28.22,-11.8],[31.64,-2.07],[32.04,8.71],[30.86,12.29],[27.73,16.09],[19.17,19.09],[-3.04,19.52],[-20.2,19.09],[-25.36,17.81],[-28.31,15.91],[-31.07,12.51],[-32.24,9.15],[-31.84,-1.85],[-28.82,-10.93],[-19.58,-29.75],[-17.74,-30.54],[18.86,-29.89]],[[37.31,14.46],[33.52,19.77],[27.92,22.33],[17.05,23.75],[-17.05,23.75],[-27.93,22.33],[-31.75,20.93],[-35.28,18.17],[-37.82,11.9],[-37.57,7.27],[-35.51,0.93],[-25.39,-15.18],[-15.28,-26.06],[-8.86,-29.82],[-2.18,-31.46],[4.24,-31.22],[8.85,-29.82],[14.26,-26.77],[19.16,-22.29],[30.59,-8.06],[35.25,0.21],[37.56,7.26]],[[45.38,-4.81],[44.81,12.53],[42.61,17.48],[37.67,20.4],[9.37,21.79],[-34.03,21.09],[-40.99,19.27],[-44.82,15.01],[-46.23,0.75],[-44.54,-10.78],[-41.2,-17.61],[-35.4,-21.01],[-6.24,-23.32],[29.49,-21.93],[38.47,-19.63],[41.48,-17.39],[43.97,-13.09]],[[12.09,-29.85],[17.2,-26.03],[21.94,-20.27],[25.3,-13.79],[28.67,-3.67],[29.86,3.3],[29.86,11.71],[28.28,18.65],[25.73,23.66],[22.41,27.45],[14.15,31.75],[4.66,32.95],[-6.45,32.95],[-16.72,31.04],[-23.79,26.5],[-26.71,22.95],[-29.46,16.75],[-30.25,3.3],[-26.69,-10.9],[-21.54,-20.99],[-14.65,-28.17],[-4.82,-32.47],[7.0,-31.99]],[[41.52,-11.72],[41.79,13.44],[40.75,19.04],[37.18,22.78],[24.03,25.04],[-25.1,25.04],[-35.62,23.46],[-40.5,19.69],[-41.79,14.12],[-41.79,-11.72],[-40.75,-16.4],[-37.41,-19.95],[-12.27,-30.91],[1.72,-32.27],[11.21,-31.14],[37.15,-19.95],[40.49,-16.4]],[[45.74,16.68],[43.96,19.27],[35.37,21.56],[-35.65,21.56],[-43.43,19.73],[-46.01,16.66],[-46.01,14.07],[-44.14,10.21],[-20.66,-22.79],[-17.72,-25.51],[-14.54,-26.86],[-5.32,-27.79],[9.93,-27.56],[17.19,-25.5],[21.2,-21.63],[45.74,13.87]],[[-21.25,-34.17],[21.52,-33.93],[23.08,-33.27],[25.44,-30.25],[38.08,-4.18],[39.53,7.7],[38.58,12.15],[36.69,15.41],[32.88,18.45],[28.58,20.1],[14.74,21.53],[-20.83,21.29],[-28.81,20.1],[-35.01,17.28],[-39.29,10.97],[-39.53,0.32],[-36.87,-9.19],[-25.23,-31.87]],[[32.8,-11.5],[35.48,-2.38],[35.93,10.12],[34.39,14.99],[31.54,18.82],[24.69,22.42],[12.15,23.73],[-18.22,23.73],[-24.45,22.69],[-31.54,19.08],[-34.84,14.47],[-35.94,11.15],[-36.38,4.14],[-35.49,-2.89],[-33.7,-9.66],[-21.81,-35.52],[-19.74,-36.73],[19.29,-36.73],[22.04,-35.26]],[[34.7,-9.13],[37.26,0.04],[37.02,11.89],[32.45,18.48],[28.12,20.66],[19.3,22.15],[-19.3,22.4],[-29.06,20.66],[-32.48,18.96],[-35.66,15.81],[-38.19,8.71],[-36.56,-5.41],[-25.12,-31.56],[-22.86,-34.22],[-20.89,-35.15],[19.69,-35.15],[23.51,-32.51]],[[35.54,-8.74],[37.88,-0.59],[37.88,9.46],[36.5,13.22],[33.73,16.76],[29.34,19.35],[21.62,21.03],[-17.38,21.51],[-28.89,19.83],[-33.52,17.46],[-36.03,14.9],[-38.58,8.03],[-37.18,-4.43],[-34.83,-10.9],[-23.3,-32.8],[-20.63,-34.16],[20.38,-34.16],[23.76,-32.09]]];
+for(let i=0;i<pieces.length;i++){
+ const p=pieces[i],old=p.poly,x=old.map(v=>v[0]),y=old.map(v=>v[1]);
+ const l=Math.min(...x),t=Math.min(...y),w=Math.max(...x)-l,h=Math.max(...y)-t;
+ p.artBounds=[l,t,w,h];
+ const reference=new Body(old,0,0,{density:p.density});
+ p.originalMass=reference.mass;p.originalInertia=reference.inertia;
+ p.poly=calibratedPolys[i];
+}
+function pieceBody(type,x,y,a){
+ const b=new Body(type.poly,x,y,{angle:a,type,density:type.density});
+ if(type.originalMass!==undefined){b.mass=type.originalMass;b.invMass=1/b.mass;b.inertia=type.originalInertia;b.invI=1/b.inertia;}
+ return b;
+}
+const debugCollision=new URLSearchParams(location.search).get('debug')==='collision';
 const rectPoly=(w,h)=>[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]];
 const boardCap={name:'T 板',kind:'board',poly:rectPoly(148,17),density:.65};
 const boardStem={name:'T 板',kind:'board',poly:rectPoly(19,58),density:.85*35/19};
@@ -80,7 +97,7 @@ function art(c,p,x,y,a,ghost=false,scale=1){
  c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);
  const index=pieces.indexOf(p);
  if(index>=0){
- const xs=p.poly.map(v=>v[0]),ys=p.poly.map(v=>v[1]),l=Math.min(...xs),t=Math.min(...ys),w=Math.max(...xs)-l,h=Math.max(...ys)-t;
+ const [l,t,w,h]=p.artBounds;
  if(atlas.naturalWidth){
  const bob=ghost?1.65*Math.sin(performance.now()*.0038):0;
  c.shadowColor='#59382642';c.shadowOffsetY=3;c.shadowBlur=4;
@@ -304,7 +321,7 @@ function drop(){
   for(let b of parts){b.structureId=token;b.counted=false;b.bonus=true;}
   for(let i=1;i<parts.length;i++)structureLinks.push([parts[0],parts[i]]);joinGroup(parts);bodies.push(...parts);dropBody=parts[0];
  }else{
-  dropBody=new Body(piece.poly,aim,y,{angle,type:piece,density:piece.density});
+  dropBody=pieceBody(piece,aim,y,angle);
   dropBody.counted=false;dropBody.bonus=!!reward;bodies.push(dropBody);
  }
  placingReward=null;rewardMenuOpen=false;phase='fall';pendingTime=0;stableTime=0;impact=false;contactSoundPlayed=false;contactAge=10;rocking=false;
@@ -334,7 +351,7 @@ function saveCheckpoint(){
 function restoreCheckpoint(){
  if(!checkpoint)return;iceContactTime.clear();const c=checkpoint;
  guardActive=c.guardActive;bodies=[];setBase();const ids=new Map();
- for(const p of c.pieces){const b=new Body(p.type.poly,p.x,p.y,{angle:p.angle,type:p.type,density:p.type.density});b.counted=p.counted;b.bonus=p.bonus;if(p.structure!==null){if(!ids.has(p.structure))ids.set(p.structure,{});b.structureId=ids.get(p.structure);}bodies.push(b);}
+ for(const p of c.pieces){const b=pieceBody(p.type,p.x,p.y,p.angle);b.counted=p.counted;b.bonus=p.bonus;if(p.structure!==null){if(!ids.has(p.structure))ids.set(p.structure,{});b.structureId=ids.get(p.structure);}bodies.push(b);}
  const list=bodies.slice(1);bonds=c.bonds.map(pair=>pair.map(i=>list[i])).filter(pair=>pair.every(Boolean));structureLinks=c.links.map(pair=>pair.map(i=>list[i])).filter(pair=>pair.every(Boolean));const links=[...bonds,...structureLinks],unseen=new Set(list);
  while(unseen.size){const a=unseen.values().next().value,part=[a];unseen.delete(a);for(let i=0;i<part.length;i++)for(const [b,d] of links){const other=b===part[i]?d:d===part[i]?b:null;if(other&&unseen.delete(other))part.push(other);}joinGroup(part);}
  score=c.score;successfulDrops=c.successfulDrops;earned=new Set(c.earned);rewards=c.rewards.map(r=>r.slice());player=c.player;nowPiece=c.nowPiece;nextPiece=c.nextPiece;bag=c.bag.slice();camera=c.camera;
@@ -524,7 +541,19 @@ function draw(){
   ctx.restore();
  }
 
+ if(debugCollision){
+  ctx.save();ctx.lineJoin='round';ctx.lineWidth=1.25;
+  for(const b of [...bodies,...ramps]){
+   path(ctx,b.verts.map(v=>[v.x,v.y]));ctx.strokeStyle=b.static?'#673ab7':lastSupport.has(b)?'#0079be':'#dc4141';ctx.stroke();
+  }
+  if(phase==='aim'&&!powerMode&&!goalCount){
+   ctx.save();ctx.translate(aim,pointY());ctx.rotate(angle);ctx.strokeStyle='#009276';ctx.setLineDash([3,2]);
+   const p=activePiece();for(const [part,x,y] of compound[p.kind]||[[p,0,0]]){path(ctx,part.poly.map(v=>[v[0]+x,v[1]+y]));ctx.stroke();}ctx.restore();
+  }
+  ctx.restore();
+ }
  ctx.restore();
+ if(debugCollision){ctx.save();ctx.font='bold 10px sans-serif';ctx.fillStyle='#f9fcf4ee';ctx.fillRect(5,45-extra,190,16);ctx.fillStyle='#214750';ctx.fillText('輪廓檢查：藍＝接觸連通　紅＝未連通',8,56-extra);ctx.restore();}
 }
 // Render-only skin: offset each convex collision polygon a little, then draw
 // their UNION, not a convex hull around the group. Concavities stay open.
