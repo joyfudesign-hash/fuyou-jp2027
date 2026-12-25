@@ -1,0 +1,135 @@
+貓咪疊疊樂 · V0.9.1 Round 2.1
+基礎：Round 1.7 完整 ZIP，原檔保留。
+
+完成：四張等尺寸無文字功能卡；最右事件卡固定 !；右側直排向上發牌；支撐物件以實際木材圖案呈現；練習場可用卡片無限（已展開斜板依原規則不重複）；挑戰只顯示該玩家持有卡，重複以數字標示。即使只有一張亦先展開，點空白處收合，不傳遞到畫布。
+原右上預覽改為小型深黑剪影，移除上方獨立選物鍵。點擊在練習場可選下一個，額外保留原本立即更換目前積木的能力（面板內分頁）；挑戰唯讀彩圖，無更換或隨機權限。木板待放置時預覽正常物件。安全起見，只在可操作的瞄準階段開啟。
+移動、旋轉、放下及挪移方向鍵增加按下位移 3px / 陰影回饋；放手、取消、失焦解除。原手勢、按鈕速度、原始長按時間、物理及素材保持，未加音效。
+
+實測方法：Chromium 390×844 模擬觸控裝置，嵌入原始資源；測試專用 probe 不含在交付程式。原有雙模式 62 項回歸與新介面 59 項斷言皆通過。新介面部分獎勵庫存由測試注入；亦驗證第 5 個獎勵、實際橫木落下消耗及不換回合。
+原 ZIP 對比：僅 game.js、index.html、style.css 改動；physics.js、全部 assets、audio-data.js 原位元相同。
+未實測：真實 iPhone Safari、GitHub 部署、長期高塔與全部救援／通關流程。造型、物件命名、背景視差、機械音效留待另行確認，不納入本版。
+
+=== 手勢回歸 ===
+free PASS version
+free PASS not activated at 125ms
+free PASS direct hold by 250ms, no arrows or active button
+free PASS right force
+free PASS left force
+free PASS release clears selection and timer immediately
+free PASS no more force after release
+free PASS next piece directly selectable
+free PASS touchcancel releases
+free PASS second finger cancels direct nudge
+free PASS no accidental power after multitouch
+free PASS blur releases
+free PASS pause releases
+free PASS single tap no action
+free PASS two tap ice
+free PASS triple tap blast removes ice
+free PASS button selection retains arrows
+free PASS button right works
+free PASS button mode persists after release
+free PASS button blank cancel
+free PASS button same piece cancel
+free PASS button toggle cancel
+free PASS button blast
+free PASS upper drag
+free PASS upper rotation
+free PASS second finger recontact no jump
+free PASS continued rotation no drop
+free PASS upper double tap drop
+free PASS actual falling and settling
+free PASS turn switch
+free PASS no JavaScript exceptions
+challenge PASS version
+challenge PASS not activated at 125ms
+challenge PASS direct hold by 250ms, no arrows or active button
+challenge PASS right force
+challenge PASS left force
+challenge PASS release clears selection and timer immediately
+challenge PASS no more force after release
+challenge PASS next piece directly selectable
+challenge PASS touchcancel releases
+challenge PASS second finger cancels direct nudge
+challenge PASS no accidental power after multitouch
+challenge PASS blur releases
+challenge PASS pause releases
+challenge PASS single tap no action
+challenge PASS two tap ice
+challenge PASS triple tap blast removes ice
+challenge PASS button selection retains arrows
+challenge PASS button right works
+challenge PASS button mode persists after release
+challenge PASS button blank cancel
+challenge PASS button same piece cancel
+challenge PASS button toggle cancel
+challenge PASS button blast
+challenge PASS upper drag
+challenge PASS upper rotation
+challenge PASS second finger recontact no jump
+challenge PASS continued rotation no drop
+challenge PASS upper double tap drop
+challenge PASS actual falling and settling
+challenge PASS turn switch
+challenge PASS no JavaScript exceptions
+
+=== 第二輪介面 ===
+free PASS version
+free PASS original mass
+free PASS rightmost event
+free PASS exclamation
+free PASS equal card widths
+free PASS four actual wood drawings
+free PASS black silhouette
+free PASS small preview
+free PASS preview no mutation on open
+free PASS 12 choices
+free PASS select next only
+free PASS original current choice retained
+free PASS open does not consume
+free PASS mode-specific cards
+free PASS right alignment
+free PASS vertical upward order
+free PASS outside tap no gesture or consume
+free PASS toggle closes without use
+free PASS guard use
+free PASS plank quantity
+free PASS select plank not spent
+free PASS cancel plank without spend
+free PASS actual bonus drop spends only on drop
+free PASS bonus stable no turn or score
+free PASS tap outside preview closes
+free PASS mechanical down
+free PASS hold acceleration
+free PASS release stops and restores
+free PASS no JS errors
+challenge PASS version
+challenge PASS original mass
+challenge PASS rightmost event
+challenge PASS exclamation
+challenge PASS equal card widths
+challenge PASS four actual wood drawings
+challenge PASS black silhouette
+challenge PASS small preview
+challenge PASS preview no mutation on open
+challenge PASS challenge read-only
+challenge PASS no hidden selection bypass
+challenge PASS close no change
+challenge PASS no earned cards disabled
+challenge PASS milestone five retains guard
+challenge PASS open does not consume
+challenge PASS mode-specific cards
+challenge PASS right alignment
+challenge PASS outside tap no gesture or consume
+challenge PASS toggle closes without use
+challenge PASS guard use
+challenge PASS plank quantity
+challenge PASS select plank not spent
+challenge PASS cancel plank without spend
+challenge PASS actual bonus drop spends only on drop
+challenge PASS bonus stable no turn or score
+challenge PASS tap outside preview closes
+challenge PASS mechanical down
+challenge PASS hold acceleration
+challenge PASS release stops and restores
+challenge PASS no JS errors
