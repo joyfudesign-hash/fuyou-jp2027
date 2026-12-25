@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 1.5';
+const BUILD='V0.9.1 · Round 1.6';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
@@ -47,7 +47,7 @@ function awardMilestones(){if(free)return [];
  return hits;
 }
 function spendReward(key){if(free)return true;const i=ownedRewards().indexOf(key);if(i<0)return false;ownedRewards().splice(i,1);return true;}
-let powerMode=null,pawTarget=null,bonds=[],iceContactTime=new Map(),powerHint="",hintTime=0,hoverBody=null,impact=false,contactSoundPlayed=false,rocking=false,timeScale=1,effects=[],contactAge=10;
+let powerMode=null,pawTarget=null,directPaw=false,bonds=[],iceContactTime=new Map(),powerHint="",hintTime=0,hoverBody=null,impact=false,contactSoundPlayed=false,rocking=false,timeScale=1,effects=[],contactAge=10;
 const palette=['#c45441','#357b78','#c78a34','#806da0'];
 function randPiece(){if(!bag.length){bag=pieces.slice();for(let i=bag.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}}return bag.pop();}
 let ac;
@@ -122,7 +122,7 @@ function chooseReward(key){
  }
  if(phase!=='aim')return;
  if(placingReward===key){placingReward=null;angle=0;aim=210;message('已收回王牌，未消耗');updateUI();return;}
- powerMode=null;pawTarget=null;hoverBody=null;placingReward=key;angle=0;aim=210;
+ powerMode=null;directPaw=false;pawTarget=null;hoverBody=null;placingReward=key;angle=0;aim=210;
  message('調整落點與角度，再按放下','guard');updateUI();
 }
 function useGuard(){
@@ -134,7 +134,7 @@ function useGuard(){
  if(powerMode)cancelPower();rewardMenuOpen=!rewardMenuOpen;updatePowers();
 }
 function placePawControls(){
- if(powerMode!=='paw'||!pawTarget)return;
+ if(powerMode!=='paw'||!pawTarget||directPaw)return;
  const stage=canvas.parentElement.getBoundingClientRect(),r=canvas.getBoundingClientRect(),sx=r.width/W,sy=r.height/(H+extra);
  const margin=24,offset=26,cy=clamp(r.top-stage.top+(pawTarget.y-camera+extra)*sy,margin,stage.height-margin);
  const lx=clamp(r.left-stage.left+pawTarget.minX*sx-offset,margin,stage.width-margin);
@@ -159,11 +159,11 @@ function updatePowers(){
  const can=!terminal()&&bodies.length>1;
  $('ice').disabled=terminal()||bodies.length<3;
  $('blast').disabled=!can;$('paw').disabled=!can;
- for(let id of ['ice','blast','paw']){$(id).classList.toggle('active',powerMode===id);$(id).setAttribute('aria-pressed',String(powerMode===id));}
+ for(let id of ['ice','blast','paw']){const active=powerMode===id&&!directPaw;$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));}
  $('iceLabel').textContent=powerMode==='ice'?'取消選擇':'黏合上下物件';
  $('blastLabel').textContent=powerMode==='blast'?'取消選擇':'點選物件';
  $('pawLabel').textContent=powerMode==='paw'?'完成微調':'反覆輕推';
- $('pawControls').hidden=powerMode!=='paw'||!pawTarget;placePawControls();
+ $('pawControls').hidden=powerMode!=='paw'||!pawTarget||directPaw;placePawControls();
  const owned=ownedRewards(),ready=owned.filter(k=>phase==='aim'),key=placingReward||owned[0],upcoming=milestones().find(([k,n])=>!earned.has(n));
  $('guard').disabled=terminal()||(!placingReward&&!ready.length);
  $('guard').classList.toggle('waiting',!key);$('guardTitle').textContent=key?rewardMeta[key].icon:upcoming?rewardMeta[upcoming[0]].icon:'✓';
@@ -178,21 +178,22 @@ function updatePowers(){
  for(let [k,label] of Object.entries({guard:'斜板',plank:'橫板',tee:'T 板',arch:'ㄇ板'}))$('reward-'+k).textContent=label;
  canvas.parentElement.dataset.target=String(!!powerMode);
 }
-function cancelPower(){clearStackTaps();stopHold();powerMode=null;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;updateUI();}
+function cancelPower(){clearStackTaps();stopHold();if(directPaw)stopGestureTimers();directPaw=false;powerMode=null;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;updateUI();}
 function powerMessage(){
+ if(directPaw)return '左右滑動挪移，放開即解除';
  if(powerHint&&hintTime>0)return powerHint;
  return powerMode==='ice'?'點擊上方物件，冰封與下方的接觸處':powerMode==='blast'?'點擊要爆破的物件':pawTarget?'已選 '+pawTarget.type.name+'，輕點物件、空白或貓掌結束':'點擊要輕推的物件';
 }
-function choosePower(mode){
+function choosePower(mode,direct=false){
  lastAimTap=null;clearStackTaps();
  if(terminal()||bodies.length<2||mode==='ice'&&bodies.length<3)return;
  stopHold();if(powerMode===mode){cancelPower();message('已完成微調／取消選擇');return;}
- placingReward=null;rewardMenuOpen=false;powerMode=mode;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;dragging=false;
+ placingReward=null;rewardMenuOpen=false;powerMode=mode;directPaw=direct;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;dragging=false;
  message(powerMessage(),mode==='ice'?'ice':mode==='paw'?'paw':'target');updateUI();
 }
 function beginPowerAction(){
  if(phase==='aim'){lastPlayer=player;phase='resolve';}
- stableTime=0;pendingTime=0;contactAge=0;impact=true;powerMode=null;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;
+ stableTime=0;pendingTime=0;contactAge=0;impact=true;powerMode=null;directPaw=false;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;
 }
 function useIce(){choosePower('ice');}
 function useBlast(){choosePower('blast');}
@@ -284,7 +285,7 @@ function breakBonds(dead){
 }
 function restart(){clearGesture();undo=null;
  stopHold();score=0;successfulDrops=0;goalHeight=selectedGoal;lives=Array(players).fill(true);goalReached=false;clearCountdown();goalProgress=0;clearedGoals=0;checkpoint=null;lastSupport=new Set();guardActive=false;ramps=[];earned=new Set();rewards=Array.from({length:players},()=>[]);placingReward=null;structureLinks=[];dropIsBonus=false;rewardMenuOpen=false;fastMilestones=$('fastMilestones').checked;player=0;lastPlayer=0;angle=0;aim=210;phase='aim';camera=0;pendingTime=0;stableTime=0;overTime=0;acc=0;bag=[];bodies=[];setBase();
- powerMode=null;pawTarget=null;bonds=[];iceContactTime.clear();powerHint='';hintTime=0;hoverBody=null;impact=false;contactSoundPlayed=false;rocking=false;timeScale=1;effects=[];contactAge=10;dropBody=null;dragging=false;
+ powerMode=null;directPaw=false;pawTarget=null;bonds=[];iceContactTime.clear();powerHint='';hintTime=0;hoverBody=null;impact=false;contactSoundPlayed=false;rocking=false;timeScale=1;effects=[];contactAge=10;dropBody=null;dragging=false;
  nowPiece=pieces[0];nextPiece=randPiece();$('gameOver').hidden=true;message('選好落點，開始疊！');updateUI();saveCheckpoint();
 }
 function aimX(x){lastAimTap=null;if(phase==='aim'&&!powerMode&&!goalCount)aim=clamp(x,50,370);}
@@ -346,7 +347,7 @@ function rescue(i){
   breakBonds(dead);bodies=[base,...kept];score=kept.filter(b=>b.counted).length;
   if(dropBody&&kept.includes(dropBody)&&!dropBody.counted&&!dropIsBonus){dropBody.counted=true;score++;successfulDrops++;awardMilestones();player=(player+1)%players;nowPiece=nextPiece;nextPiece=randPiece();}
  }else restoreCheckpoint();
- phase='aim';dropBody=null;dropIsBonus=false;powerMode=null;pawTarget=null;hoverBody=null;placingReward=null;rewardMenuOpen=false;impact=false;rocking=false;pendingTime=0;stableTime=0;clearCountdown();goalProgress=0;angle=0;aim=210;effects=[];lastSupport=new Set();$('gameOver').hidden=true;message(canKeep?'救援成功！保留穩定的部分':'救援成功！回到上次穩定狀態','guard');updateUI();saveCheckpoint();
+ phase='aim';dropBody=null;dropIsBonus=false;powerMode=null;directPaw=false;pawTarget=null;hoverBody=null;placingReward=null;rewardMenuOpen=false;impact=false;rocking=false;pendingTime=0;stableTime=0;clearCountdown();goalProgress=0;angle=0;aim=210;effects=[];lastSupport=new Set();$('gameOver').hidden=true;message(canKeep?'救援成功！保留穩定的部分':'救援成功！回到上次穩定狀態','guard');updateUI();saveCheckpoint();
 }
 function lose(){
  if(free){const gone=bodies.slice(1).filter(b=>b.minY>FLOOR+48||((b.maxX<0||b.minX>W)&&b.y>FLOOR));
@@ -356,7 +357,7 @@ function lose(){
  if(dead.includes(pawTarget)||bodies.length===1||(powerMode==='ice'&&bodies.length<3))cancelPower();
  score=bodies.filter(b=>b.counted).length;stableTime=0;updateUI();return}
 
- if(terminal())return;stopHold();iceContactTime.clear();phase='over';overTime=0;rocking=false;powerMode=null;pawTarget=null;hoverBody=null;placingReward=null;rewardMenuOpen=false;clearCountdown();
+ if(terminal())return;clearGesture();stopHold();iceContactTime.clear();phase='over';overTime=0;rocking=false;powerMode=null;pawTarget=null;hoverBody=null;placingReward=null;rewardMenuOpen=false;clearCountdown();
  sound('fail');message('喵！失去平衡了','danger');
  $('overTitle').textContent='喵！倒了！';
  $('overText').textContent='成功堆疊 '+score+' 個 · '+(lives.some(Boolean)?'可使用一次救援，繼續一起挑戰！':'救援次數已用完');
@@ -371,7 +372,7 @@ function celebrate(){
  setTimeout(()=>layer.remove(),1900);
 }
 function win(){
- if(terminal()||goalReached)return;goalReached=true;clearedGoals++;phase='won';powerMode=null;placingReward=null;rewardMenuOpen=false;rocking=false;clearCountdown();goalProgress=100;
+ if(terminal()||goalReached)return;clearGesture();goalReached=true;clearedGoals++;phase='won';powerMode=null;placingReward=null;rewardMenuOpen=false;rocking=false;clearCountdown();goalProgress=100;
  $('overTitle').textContent='通關成功！';$('overText').textContent=(players===1?'太厲害了！':'全隊合作成功！')+' 堆疊 '+score+' 個物件。';
  $('rescueChoices').replaceChildren();$('continueGame').hidden=false;$('again').textContent='再玩一局';$('gameOver').hidden=false;message('全隊通關！','guard');sound('win');celebrate();updateUI();
 }
@@ -493,7 +494,7 @@ function draw(){
  for(let b of bodies.slice(1)){
   art(ctx,b.type,b.x,b.y,b.angle);
   const eligible=powerMode==='ice'&&!!iceSupport(b);
-  if(powerMode){
+  if(powerMode&&!directPaw){
    ctx.save();ctx.beginPath();b.verts.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));ctx.closePath();
    if(powerMode==='blast'||powerMode==='paw'||eligible){
     const chosen=b===hoverBody||b===pawTarget;ctx.strokeStyle=powerMode==='blast'?(chosen?'#c14f25':'#f6a85f'):powerMode==='paw'?(chosen?'#4a7837':'#93ba63'):(chosen?'#298cb4':'#76cee9');
@@ -506,7 +507,15 @@ function draw(){
  const crystals=new Map();
  for(const pair of bonds)for(const b of pair){if(!bodies.includes(b))continue;const root=rootOf(b);if(!crystals.has(root))crystals.set(root,new Set());crystals.get(root).add(b);}
  for(const members of crystals.values())drawCrystal([...members]);
- if(powerMode==='paw'&&pawTarget){ctx.save();path(ctx,pawTarget.verts.map(v=>[v.x,v.y]));ctx.strokeStyle='#4a7837';ctx.lineWidth=3;ctx.stroke();ctx.restore();}
+ if(powerMode==='paw'&&pawTarget){
+  ctx.save();path(ctx,pawTarget.verts.map(v=>[v.x,v.y]));
+  if(directPaw){
+   // A soft, render-only selection halo; only the held piece is outlined.
+   ctx.lineJoin='round';ctx.strokeStyle='rgba(255,249,214,.42)';ctx.lineWidth=7;ctx.shadowColor='rgba(255,249,214,.85)';ctx.shadowBlur=9;ctx.stroke();
+   ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,237,.96)';ctx.lineWidth=2.1;ctx.stroke();
+  }else{ctx.strokeStyle='#4a7837';ctx.lineWidth=3;ctx.stroke();}
+  ctx.restore();
+ }
  for(let e of effects){
   let t=e.t;ctx.save();ctx.globalAlpha=Math.max(0,1-t/.65);ctx.strokeStyle=e.kind==='ice'?'#78d5f6':e.kind==='paw'?'#84ad57':e.kind==='guard'?'#f6d174':'#f2a249';ctx.lineWidth=4*(1-t/.65)+1;ctx.beginPath();ctx.arc(e.x,e.y,12+t*117,0,Math.PI*2);ctx.stroke();
   for(let p of e.particles)ellipse(ctx,e.x+p.vx*t,e.y+p.vy*t+70*t*t,p.r,p.r,'#c95d37');
@@ -623,6 +632,7 @@ function locate(e){aimX(pointer(e).x);}
 // A rotation session belongs to the first finger until it lifts.
 const touches=new Map();let gesture=null,gestureTimer=null,gestureRepeat=null,lastAimTap=null;
 const TAP_SLOP=12, DOUBLE_TAP_MS=330, DOUBLE_TAP_RADIUS=24, HIT_SLOP=9;
+const DIRECT_PAW_MS=220, BUTTON_PAW_MS=350;
 // Stack taps use a separate sequence: two points choose direction; a third
 // tap on the original body takes priority over freezing.
 const STACK_TAP_MS=330, DIRECTION_MIN=8, DIRECTION_COS=.5;
@@ -673,7 +683,12 @@ function recordStackTap(t){
  stackTaps.push({...t,time:now});armStackTaps();
 }
 function stopGestureTimers(){clearTimeout(gestureTimer);clearInterval(gestureRepeat);gestureTimer=gestureRepeat=null;}
-function clearGesture(){stopGestureTimers();clearStackTaps();touches.clear();gesture=null;dragging=false;lastAimTap=null;}
+function releaseDirectPaw(){
+ if(!directPaw)return;
+ stopGestureTimers();cancelPower();
+ if(!terminal())message(phase==='aim'?'已完成微調':'等待整座塔穩定…');
+}
+function clearGesture(){stopGestureTimers();clearStackTaps();touches.clear();gesture=null;dragging=false;lastAimTap=null;releaseDirectPaw();}
 function validGesture(){return playing&&$('sheet').hidden&&!terminal();}
 function polyDistance(x,y,poly){
  let pos=false,neg=false,d=Infinity;
@@ -695,12 +710,12 @@ function touchPoint(e){const p=pointer(e),body=atBody(p.x,p.y),slop=HIT_SLOP*W/c
  return {x:e.clientX,y:e.clientY,endX:e.clientX,endY:e.clientY,wx:p.x,wy:worldY,body,nearBody,aimHit:!body&&aimHit(p),offset:aim-p.x,aimPiece:activePiece(),aimReward:placingReward};
 }
 function activatePaw(g,t){
- if(!validGesture()||gesture!==g||g.points.length!==1||g.moved||!bodies.includes(t.body)||powerMode&&powerMode!=='paw')return;
+ if(!validGesture()||gesture!==g||g.points.length!==1||g.moved||!bodies.includes(t.body)||powerMode!==g.mode||powerMode&&powerMode!=='paw')return;
  g.held=true;lastAimTap=null;clearStackTaps();
- if(powerMode!=='paw')choosePower('paw');
+ if(powerMode!=='paw')choosePower('paw',true);
  if(pawTarget!==t.body)selectPaw(t.body);
  const start=performance.now();gestureRepeat=setInterval(()=>{
-  if(!validGesture()||gesture!==g||powerMode!=='paw'||pawTarget!==t.body){stopGestureTimers();return;}
+  if(!validGesture()||gesture!==g||powerMode!=='paw'||pawTarget!==t.body||!bodies.includes(t.body)){stopGestureTimers();releaseDirectPaw();return;}
   const dx=t.endX-t.x;if(Math.abs(dx)>8)pushPaw(Math.sign(dx),pawHoldSpeed((performance.now()-start)/1000),true);
  },48);
 }
@@ -735,13 +750,13 @@ function startPractice(e,id){
  }
  const g=gesture;g.points.push(t);stopGestureTimers();
  if(g.points.length>1){
-  dragging=false;lastAimTap=null;clearStackTaps();
+  dragging=false;lastAimTap=null;clearStackTaps();releaseDirectPaw();
   if(g.points.length===2&&g.route==='aim'&&!g.mode&&!g.held&&!g.released&&phase==='aim'&&!goalCount){
    g.rotationSession=true;g.rotating=true;g.bearing=Math.hypot(g.points[1].endX-g.points[0].endX,g.points[1].endY-g.points[0].endY)>=12?rotationBearing(...g.points):null;
   }else{g.invalid=true;g.rotating=false;}
   return;
  }
- if(g.route==='stack'&&(!g.mode||g.mode==='paw'))gestureTimer=setTimeout(()=>activatePaw(g,t),350);
+ if(g.route==='stack'&&(!g.mode||g.mode==='paw'))gestureTimer=setTimeout(()=>activatePaw(g,t),g.mode==='paw'?BUTTON_PAW_MS:DIRECT_PAW_MS);
  if(g.route==='aim'&&!g.mode)dragging=true;
 }
 function movePractice(e,id){
@@ -754,7 +769,7 @@ function movePractice(e,id){
 function ensurePower(mode){if(powerMode!==mode)choosePower(mode);return powerMode===mode;}
 function finishPractice(e,id){
  const t=touches.get(id),g=gesture;if(!t||!g)return;
- movePractice(e,id);touches.delete(id);stopGestureTimers();dragging=false;
+ movePractice(e,id);touches.delete(id);stopGestureTimers();dragging=false;releaseDirectPaw();
  if(g.rotationSession){
   g.rotating=false;g.bearing=null;lastAimTap=null;clearStackTaps();
   if(t===g.points[0])g.released=true;
@@ -766,7 +781,7 @@ function finishPractice(e,id){
  if(touches.size)return;
  gesture=null;if(!validGesture()||g.invalid){lastAimTap=null;clearStackTaps();return;}
  if(g.held||g.points.length>1){clearStackTaps();lastAimTap=null;return;}
- if(g.moved||performance.now()-g.started>=350){clearStackTaps();return;}
+ if(g.moved||performance.now()-g.started>=(g.route==='stack'&&!g.mode?DIRECT_PAW_MS:BUTTON_PAW_MS)){clearStackTaps();return;}
  if(g.route==='stack'&&t.body&&bodies.includes(t.body)){
   lastAimTap=null;
   // Explicit button-selected tools keep their original single-tap behavior.
@@ -827,7 +842,7 @@ $('close').onclick=$('resume').onclick=$('got').onclick=()=>panel();
 $('leave').onclick=home;
 $('homeBtn').onclick=()=>ask(home);$('reset').onclick=()=>ask(restart);
 $('no').onclick=$('menu').onclick=()=>panel('pause');
-$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent='直接拖曳上方待放置物件；第一指按住物件，第二指滑動旋轉，可反覆放開第二指再接續。單指點兩下放下；原有按鈕仍可使用。';$('guide').querySelectorAll('p')[1].textContent='長按下方物件後左右挪移，放開停止施力，再輕點該物件或畫面空白處解除選取。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。';$('rules').textContent=free?'點「選物」挑選貓咪或旅行小物。王牌不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。王牌歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
+$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent='直接拖曳上方待放置物件；第一指按住物件，第二指滑動旋轉，可反覆放開第二指再接續。單指點兩下放下；原有按鈕仍可使用。';$('guide').querySelectorAll('p')[1].textContent='短暫按住下方物件後左右挪移，手指放開即停止施力並解除光暈。若用貓掌按鈕選取物件，仍可用左右三角形微調，輕點原物件、空白處或貓掌按鈕解除。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。';$('rules').textContent=free?'點「選物」挑選貓咪或旅行小物。王牌不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。王牌歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
 $('pick').onclick=()=>panel('choice');
 function pick(p){placingReward=null;rewardMenuOpen=false;nowPiece=p;aim=210;angle=0;panel();updateUI();message('左右拖曳，調整落點')}
 $('random').onclick=()=>pick(randPiece());
