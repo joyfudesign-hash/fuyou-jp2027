@@ -1,0 +1,1200 @@
+'use strict';
+(()=>{
+const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
+const BUILD='V0.9.1 · Round 4.3';
+let netMode=false,netApplying=false,netSeq=0,netSoundSeq=0,netSounds=[],netUiKey='';
+const bridge=()=>globalThis.NekoOnline;
+const netHost=()=>!!bridge()?.host();
+const netAct=()=>!netMode||netApplying||!!bridge()?.canAct();
+const netRemote=()=>netMode&&!netApplying&&!netHost();
+const emitCommand=(kind,args={})=>bridge()?.command(kind,args);
+function netDisable(){
+ if(!netMode)return;
+ const ok=!!bridge()?.canAct();
+ if(!ok)for(const id of ['left','right','ccw','cw','drop','paw','ice','blast','guard'])$(id).disabled=true;
+ // These contextual buttons have no separate disabled-state setter in the original offline UI.
+ for(const id of ['pawLeft','pawRight','reward-guard','reward-plank','reward-tee','reward-arch'])$(id).disabled=!ok;
+ $('again').disabled=$('continueGame').disabled=$('reset').disabled=!netHost()||!bridge()?.available();
+ $('turn').textContent='玩家 '+(player+1)+' · '+(ok?'你的回合':'觀戰');
+ if(!bridge()?.available())$('turn').textContent='等待連線恢復…';
+ if(terminal())$('again').textContent=netHost()?'再玩一局':'等待主揪再戰';
+ for(const el of $('rescueChoices').querySelectorAll('button'))el.disabled=!bridge()?.canRescue(+el.dataset.player);
+}
+
+for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
+const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
+const catPoly=[[-37,-27],[-21,-32],[21,-32],[37,-27],[41,-7],[38,13],[28,24],[-28,24],[-38,13],[-41,-7]];
+const pieces=[
+ {name:'橘貓',voice:'orange',desc:'沉穩的老大 · 寬厚身形',kind:'cat',color:'#d89550',light:'#f6d9a6',poly:catPoly.map(([x,y])=>[x*1.12,y*1.02]),density:1.18},
+ {name:'灰白貓',voice:'graywhite',desc:'神祕安靜 · 輕巧身形',kind:'cat',color:'#c9c3b8',light:'#f9f6e9',poly:catPoly.map(([x,y])=>[x*.87,y*.93]),density:.82},
+ {name:'三花貓',voice:'calico',desc:'聰明活潑 · 小小身形',kind:'cat',color:'#eed7b3',light:'#fff4dc',poly:catPoly.map(([x,y])=>[x*.81,y*.85]),density:.9},
+ {name:'御飯糰',desc:'寬平頂 · 較容易承接',kind:'rice',poly:[[-16,-32],[16,-32],[39,13],[36,25],[-36,25],[-39,13]],density:.95},
+ {name:'玉子壽司',desc:'長方形 · 平坦好疊',kind:'sushi',poly:[[-47,-18],[-40,-25],[40,-25],[47,-18],[47,16],[40,23],[-40,23],[-47,16]],density:1},
+ {name:'小達摩',desc:'圓潤身形 · 容易滾動',kind:'daruma',poly:oval(31,34,12),density:1.02},
+ {name:'旅行箱',desc:'方正而沉 · 適合打底',kind:'case',poly:[[-37,-24],[37,-24],[43,-17],[43,20],[36,26],[-36,26],[-43,20],[-43,-17]],density:1.2},
+ {name:'富士山',desc:'寬山頂 · 斜面考驗平衡',kind:'mount',poly:[[-17,-29],[17,-29],[47,23],[-47,23]],density:.95},
+ {name:'虎斑貓',voice:'tabby',desc:'灰棕色虎紋 · 中等身形',kind:'cat',color:'#9c8b72',light:'#e4d5b8',poly:catPoly.map(([x,y])=>[x*.99,y*.96]),density:1.02},
+ {name:'賓士貓',voice:'tuxedo',desc:'黑白燕尾服 · 略高身形',kind:'cat',color:'#303839',light:'#fff9eb',poly:catPoly.map(([x,y])=>[x*.91,y*1.06]),density:.98},
+ {name:'黑貓',voice:'black',desc:'純黑毛色 · 金黃色眼睛',kind:'cat',color:'#252d32',light:'#303940',poly:catPoly.map(([x,y])=>[x*.95,y]),density:1},
+ {name:'白貓',voice:'white',desc:'純白毛色 · 淡藍色眼睛',kind:'cat',color:'#fffdf7',light:'#fffdf7',poly:catPoly.map(([x,y])=>[x*.96,y*.96]),density:.94}
+];
+// Calibrated against the existing atlas at its original draw size. The original
+// bounding boxes remain the art anchors, and original mass/inertia are retained.
+const calibratedPolys=[[[44.63,10.14],[41.64,16.71],[35.4,21.01],[24.12,23.06],[-11.93,23.58],[-32.68,22.03],[-38.41,19.74],[-41.91,16.73],[-44.9,9.13],[-44.35,0.71],[-41.04,-9.56],[-28.6,-32.5],[-24.87,-35.48],[25.66,-35.22],[28.31,-32.26],[40.77,-10.34],[44.63,2.25]],[[31.08,-11.25],[33.91,-3.29],[34.78,8.17],[33.5,12.53],[30.29,16.68],[26.44,18.98],[19.5,20.61],[-13.38,21.08],[-24.05,19.91],[-30.73,16.43],[-33.06,13.47],[-34.56,9.1],[-34.13,-2.12],[-31.73,-9.84],[-21.47,-31.45],[-19.44,-32.76],[18.39,-32.99],[20.17,-32.35]],[[20.96,-27.22],[28.22,-11.8],[31.64,-2.07],[32.04,8.71],[30.86,12.29],[27.73,16.09],[19.17,19.09],[-3.04,19.52],[-20.2,19.09],[-25.36,17.81],[-28.31,15.91],[-31.07,12.51],[-32.24,9.15],[-31.84,-1.85],[-28.82,-10.93],[-19.58,-29.75],[-17.74,-30.54],[18.86,-29.89]],[[37.31,14.46],[33.52,19.77],[27.92,22.33],[17.05,23.75],[-17.05,23.75],[-27.93,22.33],[-31.75,20.93],[-35.28,18.17],[-37.82,11.9],[-37.57,7.27],[-35.51,0.93],[-25.39,-15.18],[-15.28,-26.06],[-8.86,-29.82],[-2.18,-31.46],[4.24,-31.22],[8.85,-29.82],[14.26,-26.77],[19.16,-22.29],[30.59,-8.06],[35.25,0.21],[37.56,7.26]],[[45.38,-4.81],[44.81,12.53],[42.61,17.48],[37.67,20.4],[9.37,21.79],[-34.03,21.09],[-40.99,19.27],[-44.82,15.01],[-46.23,0.75],[-44.54,-10.78],[-41.2,-17.61],[-35.4,-21.01],[-6.24,-23.32],[29.49,-21.93],[38.47,-19.63],[41.48,-17.39],[43.97,-13.09]],[[12.09,-29.85],[17.2,-26.03],[21.94,-20.27],[25.3,-13.79],[28.67,-3.67],[29.86,3.3],[29.86,11.71],[28.28,18.65],[25.73,23.66],[22.41,27.45],[14.15,31.75],[4.66,32.95],[-6.45,32.95],[-16.72,31.04],[-23.79,26.5],[-26.71,22.95],[-29.46,16.75],[-30.25,3.3],[-26.69,-10.9],[-21.54,-20.99],[-14.65,-28.17],[-4.82,-32.47],[7.0,-31.99]],[[41.52,-11.72],[41.79,13.44],[40.75,19.04],[37.18,22.78],[24.03,25.04],[-25.1,25.04],[-35.62,23.46],[-40.5,19.69],[-41.79,14.12],[-41.79,-11.72],[-40.75,-16.4],[-37.41,-19.95],[-12.27,-30.91],[1.72,-32.27],[11.21,-31.14],[37.15,-19.95],[40.49,-16.4]],[[45.74,16.68],[43.96,19.27],[35.37,21.56],[-35.65,21.56],[-43.43,19.73],[-46.01,16.66],[-46.01,14.07],[-44.14,10.21],[-20.66,-22.79],[-17.72,-25.51],[-14.54,-26.86],[-5.32,-27.79],[9.93,-27.56],[17.19,-25.5],[21.2,-21.63],[45.74,13.87]],[[-21.25,-34.17],[21.52,-33.93],[23.08,-33.27],[25.44,-30.25],[38.08,-4.18],[39.53,7.7],[38.58,12.15],[36.69,15.41],[32.88,18.45],[28.58,20.1],[14.74,21.53],[-20.83,21.29],[-28.81,20.1],[-35.01,17.28],[-39.29,10.97],[-39.53,0.32],[-36.87,-9.19],[-25.23,-31.87]],[[32.8,-11.5],[35.48,-2.38],[35.93,10.12],[34.39,14.99],[31.54,18.82],[24.69,22.42],[12.15,23.73],[-18.22,23.73],[-24.45,22.69],[-31.54,19.08],[-34.84,14.47],[-35.94,11.15],[-36.38,4.14],[-35.49,-2.89],[-33.7,-9.66],[-21.81,-35.52],[-19.74,-36.73],[19.29,-36.73],[22.04,-35.26]],[[34.7,-9.13],[37.26,0.04],[37.02,11.89],[32.45,18.48],[28.12,20.66],[19.3,22.15],[-19.3,22.4],[-29.06,20.66],[-32.48,18.96],[-35.66,15.81],[-38.19,8.71],[-36.56,-5.41],[-25.12,-31.56],[-22.86,-34.22],[-20.89,-35.15],[19.69,-35.15],[23.51,-32.51]],[[35.54,-8.74],[37.88,-0.59],[37.88,9.46],[36.5,13.22],[33.73,16.76],[29.34,19.35],[21.62,21.03],[-17.38,21.51],[-28.89,19.83],[-33.52,17.46],[-36.03,14.9],[-38.58,8.03],[-37.18,-4.43],[-34.83,-10.9],[-23.3,-32.8],[-20.63,-34.16],[20.38,-34.16],[23.76,-32.09]]];
+for(let i=0;i<pieces.length;i++){
+ const p=pieces[i],old=p.poly,x=old.map(v=>v[0]),y=old.map(v=>v[1]);
+ const l=Math.min(...x),t=Math.min(...y),w=Math.max(...x)-l,h=Math.max(...y)-t;
+ p.artBounds=[l,t,w,h];
+ const reference=new Body(old,0,0,{density:p.density});
+ p.originalMass=reference.mass;p.originalInertia=reference.inertia;
+ p.poly=calibratedPolys[i];
+}
+// Round 3: collision coordinates follow the visible contact faces.
+// Only the newcomers use these shapes and densities.
+const additions=[
+ ['蜻蜓橡皮擦','袖套平整 · 左右留點餘裕','eraser',88,47,.88,
+ [[-43,-14],[-40,-19],[-29,-23],[29,-23],[40,-19],[43,-14],[43,14],[40,19],[29,23],[-29,23],[-40,19],[-43,14]]],
+ ['牧場牛奶','直放長高 · 橫放更穩','milk',52,78,.84,
+ [[-19,-36],[-17,-39],[17,-39],[19,-36],[26,-18],[26,36],[23,39],[-23,39],[-26,36],[-26,-18]]],
+ ['星星筆記本','寬扁書背 · 適合搭橋','book',100,39,.89,
+ [[-50,-11],[-47,-16],[-33,-19],[33,-19],[47,-16],[50,-11],[50,11],[47,16],[33,19],[-33,19],[-47,16],[-50,11]]],
+ ['長崎蛋糕','平頂厚切 · 穩穩承接','cake',78,52,.76,
+ [[-39,-15],[-37,-21],[-32,-26],[32,-26],[37,-21],[39,-15],[39,22],[36,26],[-36,26],[-39,22]]],
+ ['午餐肉罐頭','罐底平穩 · 側放要小心','can',74,52,1.12,
+ [[-37,-21],[-35,-24],[-27,-26],[27,-26],[35,-24],[37,-21],[37,21],[35,24],[27,26],[-27,26],[-35,24],[-37,21]]]
+];
+// The other four experimental sprites remain in assets for future rounds.
+for(const [name,desc,kind,w,h,density,poly] of additions){
+ if(kind!=='cake')continue;
+ const sprite=new Image();
+ pieces.push({name,desc,kind,density,poly,artBounds:[-w/2,-h/2,w,h],sprite});
+}
+
+function pieceBody(type,x,y,a){
+ const b=new Body(type.poly,x,y,{angle:a,type,density:type.density});
+ if(type.originalMass!==undefined){b.mass=type.originalMass;b.invMass=1/b.mass;b.inertia=type.originalInertia;b.invI=1/b.inertia;}
+ return b;
+}
+const debugCollision=new URLSearchParams(location.search).get('debug')==='collision';
+const rectPoly=(w,h)=>[[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]];
+const boardCap={name:'T 板',kind:'board',poly:rectPoly(148,17),density:.65};
+const boardStem={name:'T 板',kind:'board',poly:rectPoly(19,58),density:.85*35/19};
+const archCap={name:'ㄇ板',kind:'board',poly:rectPoly(190,17),density:.58};
+const archLeg={name:'ㄇ板',kind:'board',poly:rectPoly(24,60),density:.68};
+const compound={tee:[[boardCap,0,-29.5],[boardStem,0,8]],arch:[[archCap,0,-30],[archLeg,-73,8.5],[archLeg,73,8.5]]};
+const rewardPieces={
+ plank:{name:'━',desc:'選擇位置與角度 · 需要水平支撐',kind:'board',poly:rectPoly(190,18),density:.7*150/190},
+ tee:{name:'┳',desc:'選擇位置與角度',kind:'tee',density:.75},
+ arch:{name:'Π',desc:'選擇位置與角度',kind:'arch',density:.7}
+};
+const rewardMeta={guard:{icon:'╲_╱'},plank:{icon:'━'},tee:{icon:'┳'},arch:{icon:'Π'}};
+const defaults={gravity:750,friction:.85,bounce:.05,platform:235,rockSpeed:.5,rotDamping:.35,stableHold:1.5};const params={...defaults};
+let bodies=[],base,score=0,best=0,players=1,player=0,lastPlayer=0,nowPiece,nextPiece,angle=0,aim=210,phase='aim',camera=0,pendingTime=0,stableTime=0,dropBody,lastTs=0,acc=0,overTime=0,frame=0,dragging=false,bag=[];
+try{best=Number(localStorage.getItem('neko-090-best')||0)||0;}catch{}
+let guardActive=false,successfulDrops=0,ramps=[],earned=new Set(),rewards=[],placingReward=null,structureLinks=[],dropIsBonus=false,rewardMenuOpen=false,fastMilestones=false;
+const activePiece=()=>placingReward?rewardPieces[placingReward]:nowPiece;
+const ownedRewards=()=>free?Object.keys(rewardMeta).filter(k=>k!=='guard'||!guardActive):rewards[player]||[];
+const milestones=()=>['guard','plank','plank','tee','tee','arch','arch'].map((key,i)=>[key,(i+1)*(fastMilestones?2:5)]);
+let lives=[],goalHeight=500,selectedGoal=500,goalReached=false,goalHold=0,goalCount=0,goalProgress=0,checkpoint=null,lastSupport=new Set(),clearedGoals=0;
+const terminal=()=>phase==='over'||phase==='won';
+const goalName=()=>clearedGoals?'延伸':selectedGoal===500?'輕鬆':selectedGoal===900?'進階':'挑戰';
+function awardMilestones(){if(free)return [];
+ const hits=[];for(let [key,n] of milestones())if(successfulDrops>=n&&!earned.has(n)){earned.add(n);ownedRewards().push(key);hits.push(key);}
+ return hits;
+}
+function spendReward(key){if(free)return true;const i=ownedRewards().indexOf(key);if(i<0)return false;ownedRewards().splice(i,1);return true;}
+let powerMode=null,pawTarget=null,directPaw=false,bonds=[],iceContactTime=new Map(),powerHint="",hintTime=0,hoverBody=null,impact=false,contactSoundPlayed=false,rocking=false,timeScale=1,effects=[],contactAge=10;
+const palette=['#c45441','#357b78','#c78a34','#806da0'];
+function randPiece(){if(!bag.length){bag=pieces.slice();for(let i=bag.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}}return bag.pop();}
+let ac;
+const clips={},audioFiles={impact:'./assets/impact.wav',win:'./assets/win.wav'};
+for(const p of pieces)if(p.voice)audioFiles[p.voice]='./assets/landing-'+p.voice+'.wav';
+// Local file pages cannot reliably fetch sibling files. Decode the identical WAV bytes instead.
+async function audioBytes(url){
+ if(location.protocol!=='file:'){
+  try{const r=await fetch(url);if(r.ok)return await r.arrayBuffer()}catch{}
+ }
+ return Uint8Array.from(atob(NEKO_LOCAL_AUDIO[url]),c=>c.charCodeAt(0)).buffer;
+}
+function unlockAudio(){
+ if(!$('sound').checked)return false;
+ try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();for(const [name,url] of Object.entries(audioFiles))audioBytes(url).then(a=>ac.decodeAudioData(a,data=>clips[name]=data)).catch(()=>{});}
+ if(ac.state!=='running')ac.resume().catch(()=>{});return true}catch{return false}
+}
+function sound(type,n=0){
+ if(netMode&&netHost()){netSounds.push([++netSoundSeq,type,n]);if(netSounds.length>12)netSounds.shift();}
+ if(!unlockAudio())return;
+ const key=type==='win'?'win':type==='cat'?n:'impact';
+ if(!clips[key])return;
+ const src=ac.createBufferSource(),g=ac.createGain();src.buffer=clips[key];
+ src.playbackRate.value=({count:1.45-n*.13,land:1.8,fail:.65,drop:1.52})[type]||1;
+ g.gain.value=({count:.32,drop:.25,land:.42,cat:.32,impact:.74,fail:.78,win:.63})[type]||.45;
+ src.connect(g);g.connect(ac.destination);src.start();
+}
+let free=false,playing=false,undo=null;
+const atlas=new Image(),crop=[[16,123,338,244],[377,123,334,246],[734,123,338,246],[1105,124,307,248],[17,469,338,215],[381,412,321,289],[736,425,331,266],[1084,455,351,232],[14,763,341,249],[375,764,340,249],[734,765,341,248],[1095,766,341,247]];
+atlas.src='./assets/toys.webp';
+function path(c,poly){c.beginPath();poly.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.closePath();}
+function fillShape(c,poly,fill,stroke='#344b47',width=1.7){path(c,poly);c.fillStyle=fill;c.fill();c.strokeStyle=stroke;c.lineWidth=width;c.lineJoin='round';c.stroke();}
+function ellipse(c,x,y,rx,ry,color){c.beginPath();c.ellipse(x,y,rx,ry,0,0,Math.PI*2);c.fillStyle=color;c.fill();}
+function line(c,xy,col,width=2){c.beginPath();xy.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.strokeStyle=col;c.lineWidth=width;c.lineCap='round';c.lineJoin='round';c.stroke();}
+function rect(c,x,y,w,h,r,color,stroke){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=color;c.fill();if(stroke){c.strokeStyle=stroke;c.lineWidth=1.5;c.stroke();}}
+function art(c,p,x,y,a,ghost=false,scale=1){
+ c.save();c.translate(x,y);c.rotate(a);c.scale(scale,scale);
+ const index=pieces.indexOf(p);
+ if(index>=0){
+ const [l,t,w,h]=p.artBounds;
+ if(p.sprite?.naturalWidth){
+  c.shadowColor='#59382642';c.shadowOffsetY=3;c.shadowBlur=4;
+  c.drawImage(p.sprite,l,t+(ghost?1.65*Math.sin(performance.now()*.0038):0),w,h);
+ }else if(!p.sprite&&atlas.naturalWidth){
+ const bob=ghost?1.65*Math.sin(performance.now()*.0038):0;
+ c.shadowColor='#59382642';c.shadowOffsetY=3;c.shadowBlur=4;
+ const extra=p.kind==='cat'?4:p.kind==='case'?9:0;
+ c.drawImage(atlas,...crop[index],l-1,t-extra+bob-1,w+2,h+extra+2);
+ }else fillShape(c,p.poly,p.color||'#f8bd76');
+ }else if(compound[p.kind]){for(const [part,dx,dy] of compound[p.kind])art(c,part,dx,dy,0)}
+ else{let w=Math.abs(p.poly[0][0]),h=Math.abs(p.poly[0][1]);wood(c,-w,-h,w*2,h*2)}
+ c.restore();
+}
+function wood(c,x,y,w,h){
+ const g=c.createLinearGradient(0,y,0,y+h);['#ffedb9','#edb271','#bc7045','#93502d'].forEach((v,i)=>g.addColorStop([0,.22,.83,1][i],v));rect(c,x,y,w,h,4,g,'#915036');
+ for(let i=0;i<3;i++)line(c,[[x+5,y+h*(i+1)/4],[x+w*.42,y+h*(i+1)/4+1],[x+w-5,y+h*(i+1)/4]],'#ffedb944',1);
+ for(let xx of [x+7,x+w-7])ellipse(c,xx,y+h/2,2,2,'#854428');
+}
+// A dropped board can have more than one body. Exclude every part until
+// the assembly actually contacts the stack, even during a power action.
+function highest(){
+ const airborne=phase==='fall'&&dropBody&&!contactSoundPlayed?rootOf(dropBody):null;
+ let h=FLOOR;
+ for(const b of bodies)if(!b.static&&rootOf(b)!==airborne&&b.maxY<FLOOR+120)h=Math.min(h,b.minY);
+ return h;
+}
+// Physics can approve a new elevation, but an intermittent contact cannot
+// pause or restart a pan. Reset all three stages together on a scene change.
+let viewGoal=0,lead=0,trail=0,skyTime=0;
+function resetView(){viewGoal=lead=trail=camera}
+function followTower(settled,allSupported,support){
+ if(!settled||!allSupported)return;
+ if(phase==='fall'&&(!dropBody||!contactSoundPlayed||!support.has(dropBody)))return;
+ if((phase==='fall'||phase==='resolve')&&stableTime<.08)return;
+ const target=Math.min(0,highest()-205);
+ if(target===0||Math.abs(target-viewGoal)>1.2)viewGoal=target;
+}
+function advanceCamera(dt){
+ if(!dt||terminal()||(phase==='fall'&&!contactSoundPlayed))return;
+ if(camera===viewGoal&&lead===camera&&trail===camera)return;
+ // Closed-form update of three cascaded dampers on the display clock.
+ // A change of destination preserves position, velocity and acceleration.
+ const u=12*dt,q=Math.exp(-u),a=lead-viewGoal,b=trail-viewGoal,c=camera-viewGoal;
+ lead=viewGoal+a*q;
+ trail=viewGoal+(b+a*u)*q;
+ camera=viewGoal+(c+b*u+a*u*u*.5)*q;
+ if(Math.max(Math.abs(camera-viewGoal),Math.abs(lead-viewGoal),Math.abs(trail-viewGoal))<.01){
+  camera=viewGoal;resetView();
+ }
+}
+function pointY(){return Math.min(camera+115-(netMode?0:extra*.68),highest()-78);}
+function setBase(){
+ let w=params.platform;base=new Body([[-w/2,-11],[w/2,-11],[w/2,12],[-w/2,12]],210,FLOOR+11,{static:true});
+ if(bodies.length)bodies[0]=base;else bodies=[base];setRamps();
+}
+function setRamps(){
+ ramps=[];if(!guardActive)return;
+ // Actual static inclined colliders form a shallow bowl. Their inner tips
+ // meet the base at floor height; there is no invisible wall above them.
+ const edge=210-params.platform/2,span=Math.min(62,edge-11),rise=49;
+ const left=[[edge-span,FLOOR-rise],[edge+3,FLOOR],[edge+3,FLOOR+13],[edge-span,FLOOR-rise+13]];
+ const right=left.map(([x,y])=>[W-x,y]).reverse();
+ for(let poly of [left,right])ramps.push(new Body(poly,0,0,{static:true}));
+}
+function chooseReward(key){
+ if(!netAct())return;
+ if(netRemote()){if(goalCount||!ownedRewards().includes(key)||terminal()||phase!=='aim')return;rewardMenuOpen=false;emitCommand('reward',{key});updatePowers();return;}
+ if(goalCount||!ownedRewards().includes(key)||terminal()||phase!=='aim')return;
+ rewardMenuOpen=false;
+ if(key==='guard'){
+  if(guardActive||!spendReward(key))return;if(free)undo=checkpoint;
+  placingReward=null;guardActive=true;setRamps();beginPowerAction();sound('land');
+  effects.push({kind:'guard',x:210,y:FLOOR,t:0,particles:[]});
+  message('底座兩側已展開','guard');updateUI();return;
+ }
+ if(phase!=='aim')return;
+ if(placingReward===key){placingReward=null;angle=0;aim=210;message('已收回事件卡，未消耗');updateUI();return;}
+ powerMode=null;directPaw=false;pawTarget=null;hoverBody=null;placingReward=key;angle=0;aim=210;
+ message('調整落點與角度，再按放下','guard');updateUI();
+}
+function useGuard(){
+ if(!netAct())return;
+ if(terminal()||goalCount)return;
+ if(placingReward){chooseReward(placingReward);return;}
+ const ready=ownedRewards().filter(k=>phase==='aim');
+ if(!ready.length)return;
+ if(powerMode)cancelPower();rewardMenuOpen=!rewardMenuOpen;updatePowers();
+}
+function placePawControls(){
+ if(powerMode!=='paw'||!pawTarget||directPaw)return;
+ const stage=canvas.parentElement.getBoundingClientRect(),r=canvas.getBoundingClientRect(),sx=r.width/W,sy=r.height/(H+extra);
+ const margin=24,offset=26,cy=clamp(r.top-stage.top+(pawTarget.y-camera+extra)*sy,margin,stage.height-margin);
+ const lx=clamp(r.left-stage.left+pawTarget.minX*sx-offset,margin,stage.width-margin);
+ const rx=clamp(r.left-stage.left+pawTarget.maxX*sx+offset,margin,stage.width-margin);
+ for(let [id,x] of [['pawLeft',lx],['pawRight',rx]]){const e=$(id);e.style.left=x.toFixed(1)+'px';e.style.top=cy.toFixed(1)+'px';}
+}
+function updateUI(){
+ $('score').textContent=score;$('turn').textContent=players===1?'單人挑戰':'玩家 '+(player+1)+' 的回合';$('turn').style.color=players===1?'':palette[player];
+ const piece=activePiece();$('pieceName').textContent=piece.name;$('pieceDesc').textContent=piece.desc;refreshPreview();
+ pc.clearRect(0,0,190,164);art(pc,piece,95,83,0,false,['plank','arch'].includes(placingReward)?.86:placingReward?1.1:1.65);
+ $('drop').textContent=placingReward?'放下木板':'放下！';
+ for(let b of document.querySelectorAll('[data-n]')){let active=+b.dataset.n===players;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}
+ for(let id of ['left','right','ccw','cw','drop'])$(id).disabled=phase!=='aim'||!!powerMode||goalCount>0;
+ updatePowers();updateGoalUI();updateLives();updateAngle();
+ $('pick').disabled=phase!=='aim'||!!powerMode||goalCount>0;$('backstep').disabled=!undo;
+ $('stats').hidden=$('lives').hidden=free;$('backstep').hidden=!free;
+ if(free)$('turn').textContent='自由練習場';netDisable();
+
+}
+function message(s,kind=''){if($('notice').textContent!==s)$('notice').textContent=s;if($('notice').className!=='notice '+kind)$('notice').className='notice '+kind;}
+function updatePowers(){
+ const can=!terminal()&&bodies.length>1;
+ $('ice').disabled=terminal()||bodies.length<3;
+ $('blast').disabled=!can;$('paw').disabled=!can;
+ for(let id of ['ice','blast','paw']){const active=powerMode===id&&!directPaw;$(id).classList.toggle('active',active);$(id).setAttribute('aria-pressed',String(active));}
+ $('iceLabel').textContent=powerMode==='ice'?'取消選擇':'黏合上下物件';
+ $('blastLabel').textContent=powerMode==='blast'?'取消選擇':'點選物件';
+ $('pawLabel').textContent=powerMode==='paw'?'完成微調':'反覆輕推';
+ $('pawControls').hidden=powerMode!=='paw'||!pawTarget||directPaw;placePawControls();
+ const owned=ownedRewards(),ready=owned.filter(k=>phase==='aim'&&!goalCount),key=placingReward||owned[0],upcoming=milestones().find(([k,n])=>!earned.has(n));
+ $('guard').disabled=terminal()||(!placingReward&&!ready.length)||goalCount>0;
+ if(!ready.length||terminal()||goalCount)rewardMenuOpen=false;
+ $('guard').classList.toggle('waiting',!key);$('guard').dataset.free=String(free);
+ $('guardLabel').textContent=placingReward?'↶':free?'':owned.length?'×'+owned.length:upcoming?successfulDrops+'/'+upcoming[1]:'';
+ $('guard').setAttribute('aria-label',placingReward?'收回事件卡':free?'事件卡，無限使用':'事件卡，持有 '+owned.length+' 張');
+ $('guard').classList.toggle('active',!!placingReward||rewardMenuOpen);$('powerbar').classList.add('has-guard');
+ $('guard').setAttribute('aria-expanded',String(rewardMenuOpen));
+ $('rewardOptions').hidden=$('rewardDismiss').hidden=!rewardMenuOpen;
+ $('play').classList.toggle('reward-open',rewardMenuOpen);
+ for(let k of Object.keys(rewardMeta)){const e=$('reward-'+k),count=ready.filter(v=>v===k).length;e.hidden=!count;e.querySelector('small').textContent=!free&&count>1?'×'+count:'';e.style.setProperty('--card-order',String(Object.keys(rewardMeta).indexOf(k)));}
+ $('rewardStatus').textContent=rewards.map((r,i)=>r.length?(players===1?'':(i+1)+'：')+r.map(k=>rewardMeta[k].icon).join('  '):'').filter(Boolean).join('　｜　');
+ $('rewardStatus').hidden=!$('rewardStatus').textContent;
+ canvas.parentElement.dataset.target=String(!!powerMode);netDisable();
+}
+function cancelPower(){clearStackTaps();stopHold();if(directPaw)stopGestureTimers();directPaw=false;powerMode=null;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;updateUI();}
+function powerMessage(){
+ if(directPaw)return '左右滑動挪移，放開即解除';
+ if(powerHint&&hintTime>0)return powerHint;
+ return powerMode==='ice'?'點擊上方物件，冰封與下方的接觸處':powerMode==='blast'?'點擊要爆破的物件':pawTarget?'已選 '+pawTarget.type.name+'，輕點物件、空白或挪移結束':'點擊要輕推的物件';
+}
+function choosePower(mode,direct=false){
+ if(!netAct())return;
+ lastAimTap=null;clearStackTaps();
+ if(terminal()||bodies.length<2||mode==='ice'&&bodies.length<3)return;
+ stopHold();if(powerMode===mode){cancelPower();message('已完成微調／取消選擇');return;}
+ placingReward=null;rewardMenuOpen=false;powerMode=mode;directPaw=direct;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;dragging=false;
+ message(powerMessage(),mode==='ice'?'ice':mode==='paw'?'paw':'target');updateUI();
+}
+function beginPowerAction(){
+ if(phase==='aim'){lastPlayer=player;phase='resolve';}
+ stableTime=0;pendingTime=0;contactAge=0;impact=true;powerMode=null;directPaw=false;pawTarget=null;hoverBody=null;powerHint='';hintTime=0;
+}
+function useIce(){choosePower('ice');}
+function useBlast(){choosePower('blast');}
+function usePaw(){choosePower('paw');}
+function canPair(a,b){return a&&b&&a!==b&&!a.static&&!b.static&&bodies.includes(a)&&bodies.includes(b)&&!a.group&&!b.group&&near(a,b,.85);}
+function iceSupport(b){
+ return bodies.slice(1).filter(o=>o!==b&&rootOf(o)!==rootOf(b)&&o.y>b.y+3&&(free?canPair(b,o):near(b,o,5)))
+  .sort((a,c)=>Math.hypot(a.x-b.x,a.y-b.y)-Math.hypot(c.x-b.x,c.y-b.y))[0]||null;
+}
+function weld(b,selected=null){
+ if(!netAct()||powerMode!=='ice'||!b||terminal())return;
+ if(netRemote()){const lower=selected||iceSupport(b);if(!lower){message('請選與下方物件接觸的物件','ice');return;}emitCommand('ice',{id:b._nid,other:lower._nid,directional:!!selected});cancelPower();return;}
+ const lower=selected||iceSupport(b);
+ if(free&&lower&&!canPair(b,lower)){powerHint="只能冰封兩個尚未冰封的接觸物件";hintTime=1.5;message(powerHint,"ice");return;}
+ if(!lower){powerHint='請選與下方物件接觸的物件';hintTime=1.5;message(powerHint,'ice');return;}
+ const upperRoot=rootOf(b),lowerRoot=rootOf(lower);
+ const parts=[...(upperRoot.parts||[b]),...(lowerRoot.parts||[lower])];
+ if(free)undo=checkpoint;bonds.push([b,lower]);joinGroup(parts);beginPowerAction();
+ effects.push({kind:'ice',x:(b.x+lower.x)/2,y:(b.y+lower.y)/2,t:0,particles:[]});
+ sound('land');message('冰封成功！兩個物件已黏合','ice');updateUI();
+}
+// Two independent ice structures can fuse only after genuinely touching while
+// nearly at rest. The bond graph is also used by explosion and checkpoints.
+const AUTO_ICE_HOLD=.28, ICE_CONTACT_SLOP=.85;
+function fuseAdjacentIce(dt,contacts,support){
+ const frozenRoots=[...new Set(bonds.flatMap(([a,b])=>[rootOf(a),rootOf(b)]))];
+ if(frozenRoots.length<2){iceContactTime.clear();return false;}
+ const next=new Map(),contactPairs=new Map();let merged=false;
+ for(const c of contacts){
+  const a=rootOf(c.a),b=rootOf(c.b);
+  if(!frozenRoots.includes(a)||!frozenRoots.includes(b)||a===b)continue;
+  if(!contactPairs.has(a))contactPairs.set(a,new Map());
+  contactPairs.get(a).set(b,[c.a,c.b]);
+ }
+ const ready=b=>support.has(b)&&Math.hypot(b.vx,b.vy)<22&&Math.abs(b.w)<.3;
+ const consumed=new Set();
+ for(let i=0;i<frozenRoots.length;i++){
+  const a=frozenRoots[i];if(consumed.has(a))continue;
+  for(let j=i+1;j<frozenRoots.length;j++){
+   const b=frozenRoots[j];if(consumed.has(a)||consumed.has(b))continue;
+   if(powerMode==='paw'&&pawTarget&&(rootOf(pawTarget)===a||rootOf(pawTarget)===b))continue;
+   // Do not weld a flying or intentionally pushed pair; both groups must be supported.
+   if(!a.parts?.every(ready)||!b.parts?.every(ready))continue;
+   const previous=iceContactTime.get(a)?.get(b)||iceContactTime.get(b)?.get(a);
+   const actual=contactPairs.get(a)?.get(b)||contactPairs.get(b)?.get(a);
+   let pair=actual||(previous&&near(previous.pair[0],previous.pair[1],ICE_CONTACT_SLOP)?previous.pair:null);
+   // SAT reports no penetration on two exactly touching faces. A sub-pixel
+   // contact tolerance covers that case without pulling separated groups together.
+   if(!pair){outer:for(const u of a.parts)for(const v of b.parts)if(near(u,v,ICE_CONTACT_SLOP)){pair=[u,v];break outer;}}
+   if(!pair)continue;
+   if(Math.hypot(pair[0].vx-pair[1].vx,pair[0].vy-pair[1].vy)>16)continue;
+   const time=(previous?.time||0)+dt;
+   if(time>=AUTO_ICE_HOLD){
+    bonds.push(pair);joinGroup([...a.parts,...b.parts]);consumed.add(a);consumed.add(b);merged=true;
+    const [u,v]=pair;effects.push({kind:'ice',x:(u.x+v.x)/2,y:(u.y+v.y)/2,t:0,particles:[]});break;
+   }
+   if(!next.has(a))next.set(a,new Map());
+   next.get(a).set(b,{time,pair});
+  }
+ }
+ iceContactTime=next;
+ return merged;
+}
+function selectPaw(b){if(free)undo=checkpoint;if(powerMode!=='paw'||!b)return;pawTarget=b;powerHint='';hintTime=0;message(powerMessage(),'paw');updatePowers();}
+function pushPaw(dir,strength=9,repeat=false){
+ if(!netAct())return;
+ if(powerMode!=='paw'||!pawTarget||terminal()||!bodies.includes(pawTarget))return;
+ const b=pawTarget;
+ if(netRemote()){emitCommand('paw',{id:b._nid,dir,strength,repeat});return;}
+ if(phase==='aim'){lastPlayer=player;phase='resolve';}
+ stableTime=0;pendingTime=0;contactAge=0;impact=true;
+ if(repeat){
+  // Drive the rigid assembly at its center of mass instead of losing the
+  // held-input impulse in the selected piece's mass ratio and added spin.
+  // Collisions and friction still act every simulation step; no teleporting.
+  const root=rootOf(b);
+  root.vx+=dir*Math.max(0,strength-dir*root.vx);
+ }else kick(b,dir*strength,0,-dir*.055*strength/38);
+ if(!repeat){effects.push({kind:'paw',x:b.x,y:b.y,t:0,dir,particles:[]});sound('drop');message('挪移輕推！可繼續微調','paw');updateUI();}
+}
+function breakBonds(dead){
+ iceContactTime.clear();
+ const deadSet=new Set(dead),roots=[...new Set(dead.map(rootOf))];
+ bonds=bonds.filter(([a,c])=>!deadSet.has(a)&&!deadSet.has(c));
+ structureLinks=structureLinks.filter(([a,c])=>!deadSet.has(a)&&!deadSet.has(c));
+ const links=[...bonds,...structureLinks];
+ for(let r of roots){
+  const unseen=new Set((r.parts||[r]).filter(o=>!deadSet.has(o)));
+  while(unseen.size){const first=unseen.values().next().value,part=[first];unseen.delete(first);for(let i=0;i<part.length;i++)for(let [a,c] of links){let other=a===part[i]?c:c===part[i]?a:null;if(other&&unseen.delete(other))part.push(other);}joinGroup(part);}
+ }
+ for(let b of dead)b.group=null;
+}
+function restart(){
+ if(netMode&&!netApplying){if(netHost()&&bridge()?.available())bridge().restart();return;}
+ clearGesture();undo=null;
+ stopHold();score=0;successfulDrops=0;goalHeight=selectedGoal;lives=Array(players).fill(true);goalReached=false;clearCountdown();goalProgress=0;clearedGoals=0;checkpoint=null;lastSupport=new Set();guardActive=false;ramps=[];earned=new Set();rewards=Array.from({length:players},()=>[]);placingReward=null;structureLinks=[];dropIsBonus=false;rewardMenuOpen=false;fastMilestones=$('fastMilestones').checked;player=0;lastPlayer=0;angle=0;aim=210;phase='aim';camera=0;resetView();skyTime=0;pendingTime=0;stableTime=0;overTime=0;acc=0;bag=[];bodies=[];setBase();
+ powerMode=null;directPaw=false;pawTarget=null;bonds=[];iceContactTime.clear();powerHint='';hintTime=0;hoverBody=null;impact=false;contactSoundPlayed=false;rocking=false;timeScale=1;effects=[];contactAge=10;dropBody=null;dragging=false;
+ nowPiece=pieces[0];nextPiece=randPiece();$('gameOver').hidden=true;message('選好落點，開始疊！');updateUI();saveCheckpoint();
+}
+function aimX(x){if(!netAct())return;lastAimTap=null;if(phase==='aim'&&!powerMode&&!goalCount){aim=clamp(x,50,370);if(netRemote())emitCommand('aim',{x:aim,a:angle});}}
+function updateAngle(){const deg=Math.round(angle*180/Math.PI);$('angleReadout').textContent=((deg%360+360)%360)+'°';}
+function rotate(v,continuous=false){if(!netAct())return;lastAimTap=null;if(phase==='aim'&&!powerMode&&!goalCount){angle=(continuous?angle+v*Math.PI/180:(Math.round(angle*180/Math.PI)+v)*Math.PI/180);updateAngle();if(netRemote())emitCommand('aim',{x:aim,a:angle});}}
+function snapAngle(){if(!netAct()||phase!=='aim'||powerMode||goalCount)return;const n=Math.round(angle*180/Math.PI),q=Math.round(n/90)*90;angle=(Math.abs(n-q)<=2?q:n)*Math.PI/180;updateAngle();if(netRemote())emitCommand('aim',{x:aim,a:angle});}
+function drop(){
+ if(!netAct())return;
+ lastAimTap=null;clearStackTaps();
+ if(phase!=='aim'||powerMode||goalCount)return;
+ if(netRemote()){emitCommand('drop',{x:aim,a:angle});return;}
+ if(netMode&&bodies.length>=161){message('本局已達測試容量上限，請重新開始','guard');return;}
+ unlockAudio();stopHold();if(free)undo=checkpoint;
+ lastPlayer=player;const y=pointY(),piece=activePiece(),reward=placingReward;
+ dropIsBonus=!!reward;
+ if(reward&&!spendReward(reward))return;
+ if(compound[reward]){
+  const token={},parts=compound[reward].map(([type,dx,dy])=>new Body(type.poly,aim+Math.cos(angle)*dx-Math.sin(angle)*dy,y+Math.sin(angle)*dx+Math.cos(angle)*dy,{angle,type,density:type.density}));
+  for(let b of parts){b.structureId=token;b.counted=false;b.bonus=true;}
+  for(let i=1;i<parts.length;i++)structureLinks.push([parts[0],parts[i]]);joinGroup(parts);bodies.push(...parts);dropBody=parts[0];
+ }else{
+  dropBody=pieceBody(piece,aim,y,angle);
+  dropBody.counted=false;dropBody.bonus=!!reward;bodies.push(dropBody);
+ }
+ placingReward=null;rewardMenuOpen=false;phase='fall';resetView();pendingTime=0;stableTime=0;impact=false;contactSoundPlayed=false;contactAge=10;rocking=false;
+ message('小心平衡…');updateUI();
+}
+function next(){
+ if(dropIsBonus){dropIsBonus=false;dropBody=null;phase='aim';angle=0;aim=210;impact=false;rocking=false;stableTime=0;message('事件卡穩住了！繼續這一回合','guard');updateUI();saveCheckpoint();return;}
+ if(dropBody&&!dropBody.counted){dropBody.counted=true;score++;successfulDrops++;}
+ const winner=player,hits=awardMilestones();rewardMenuOpen=false;
+ if(!free&&players===1&&!fastMilestones&&score>best){best=score;try{localStorage.setItem('neko-090-best',String(best));}catch{}}
+ player=(player+1)%players;nowPiece=nextPiece;nextPiece=randPiece();dropBody=null;phase='aim';angle=0;aim=210;impact=false;rocking=false;stableTime=0;
+ if(hits.length)message((players===1?'你':'玩家 '+(winner+1))+'獲得'+hits.map(k=>rewardMeta[k].icon).join('  ')+'！','guard');else message(players===1?'穩住了！ 繼續疊':'穩住了！ 換下一位');updateUI();saveCheckpoint();
+}
+function updateLives(){
+ $('lives').innerHTML=lives.map((v,i)=>'<span class="'+(v?'':'spent')+'">'+(players>1?(i+1)+' ':'')+(v?'♥':'♡')+'</span>').join('');
+}
+function updateGoalUI(){
+ $('progress').textContent=goalProgress;$('goalFill').style.width=goalProgress+'%';$('goalFill').parentElement.setAttribute('aria-valuenow',goalProgress);
+ $('goalText').textContent=goalReached?'已通關':goalName()+' · '+goalHeight;
+ for(let b of document.querySelectorAll('[data-goal]')){const active=+b.dataset.goal===selectedGoal;b.classList.toggle('active',active);b.setAttribute('aria-pressed',String(active));}
+}
+function saveCheckpoint(){
+ if(phase!=='aim')return;
+ const list=bodies.slice(1),index=b=>list.indexOf(b),ids=new Map();
+ checkpoint={pieces:list.map(b=>{if(b.structureId&&!ids.has(b.structureId))ids.set(b.structureId,ids.size);return {type:b.type,x:b.x,y:b.y,angle:b.angle,counted:b.counted,bonus:b.bonus,structure:b.structureId?ids.get(b.structureId):null};}),bonds:bonds.map(pair=>pair.map(index)),links:structureLinks.map(pair=>pair.map(index)),guardActive,score,successfulDrops,earned:[...earned],rewards:rewards.map(r=>r.slice()),player,nowPiece,nextPiece,bag:bag.slice(),camera};
+}
+function restoreCheckpoint(){
+ if(!checkpoint)return;iceContactTime.clear();const c=checkpoint;
+ guardActive=c.guardActive;bodies=[];setBase();const ids=new Map();
+ for(const p of c.pieces){const b=pieceBody(p.type,p.x,p.y,p.angle);b.counted=p.counted;b.bonus=p.bonus;if(p.structure!==null){if(!ids.has(p.structure))ids.set(p.structure,{});b.structureId=ids.get(p.structure);}bodies.push(b);}
+ const list=bodies.slice(1);bonds=c.bonds.map(pair=>pair.map(i=>list[i])).filter(pair=>pair.every(Boolean));structureLinks=c.links.map(pair=>pair.map(i=>list[i])).filter(pair=>pair.every(Boolean));const links=[...bonds,...structureLinks],unseen=new Set(list);
+ while(unseen.size){const a=unseen.values().next().value,part=[a];unseen.delete(a);for(let i=0;i<part.length;i++)for(const [b,d] of links){const other=b===part[i]?d:d===part[i]?b:null;if(other&&unseen.delete(other))part.push(other);}joinGroup(part);}
+ score=c.score;successfulDrops=c.successfulDrops;earned=new Set(c.earned);rewards=c.rewards.map(r=>r.slice());player=c.player;nowPiece=c.nowPiece;nextPiece=c.nextPiece;bag=c.bag.slice();camera=c.camera;resetView();
+}
+function rescue(i){
+ if(phase!=='over'||!lives[i])return;
+ if(netMode&&!netApplying){if(!bridge()?.canRescue(i))return;if(netRemote()){emitCommand('rescue',{i});return;}}stopHold();iceContactTime.clear();lives[i]=false;
+ const kept=bodies.slice(1).filter(b=>lastSupport.has(b)&&b.maxY<=FLOOR+20),dead=bodies.slice(1).filter(b=>!kept.includes(b));
+ const canKeep=kept.length>0&&dead.length>0&&kept.every(b=>Math.hypot(b.vx,b.vy)<22&&Math.abs(b.w)<.45)&&kept.every(b=>!b.structureId||!dead.some(d=>d.structureId===b.structureId));
+ if(canKeep){
+  breakBonds(dead);bodies=[base,...kept];score=kept.filter(b=>b.counted).length;
+  if(dropBody&&kept.includes(dropBody)&&!dropBody.counted&&!dropIsBonus){dropBody.counted=true;score++;successfulDrops++;awardMilestones();player=(player+1)%players;nowPiece=nextPiece;nextPiece=randPiece();}
+ }else restoreCheckpoint();
+ phase='aim';dropBody=null;dropIsBonus=false;powerMode=null;directPaw=false;pawTarget=null;hoverBody=null;placingReward=null;rewardMenuOpen=false;impact=false;rocking=false;pendingTime=0;stableTime=0;clearCountdown();goalProgress=0;angle=0;aim=210;effects=[];lastSupport=new Set();$('gameOver').hidden=true;message(canKeep?'救援成功！保留穩定的部分':'救援成功！回到上次穩定狀態','guard');updateUI();saveCheckpoint();
+}
+function lose(){
+ if(free){const gone=bodies.slice(1).filter(b=>b.minY>FLOOR+48||((b.maxX<0||b.minX>W)&&b.y>FLOOR));
+ const dead=bodies.slice(1).filter(b=>gone.some(v=>v===b||v.structureId&&v.structureId===b.structureId));
+ breakBonds(dead);bodies=bodies.filter(b=>!dead.includes(b));
+ if(dead.includes(dropBody)){if(!dropIsBonus){nowPiece=nextPiece;nextPiece=randPiece()}dropBody=null;dropIsBonus=false;phase='resolve';aim=210;angle=0}
+ if(dead.includes(pawTarget)||bodies.length===1||(powerMode==='ice'&&bodies.length<3))cancelPower();
+ score=bodies.filter(b=>b.counted).length;stableTime=0;updateUI();return}
+
+ if(terminal())return;clearGesture();stopHold();iceContactTime.clear();phase='over';overTime=0;rocking=false;powerMode=null;pawTarget=null;hoverBody=null;placingReward=null;rewardMenuOpen=false;clearCountdown();
+ sound('fail');message('喵！失去平衡了','danger');
+ $('overTitle').textContent='喵！倒了！';
+ $('overText').textContent='成功堆疊 '+score+' 個 · '+(lives.some(Boolean)?'可使用一次救援，繼續一起挑戰！':'救援次數已用完');
+ $('continueGame').hidden=true;const choices=$('rescueChoices');choices.replaceChildren();
+ lives.forEach((v,i)=>{if(v){const b=document.createElement('button');b.textContent=(players===1?'使用救援':'玩家 '+(i+1)+' 救援')+' ♥';b.dataset.player=i;b.onclick=()=>rescue(i);choices.append(b);}});
+ $('again').textContent='再玩一局';$('gameOver').hidden=false;updateUI();
+}
+function celebrate(){
+ const layer=document.createElement('div');layer.className='celebrate-layer';canvas.parentElement.append(layer);
+ const colors=['#f6bb61','#df6c89','#5eab94','#719bbd','#a984c7'];
+ for(let i=0;i<75;i++){const p=document.createElement('i');p.className='confetti';p.style.cssText='left:'+Math.random()*100+'%;top:'+(-5+Math.random()*20)+'%;background:'+colors[i%colors.length];p.style.setProperty('--dx',(Math.random()-.5)*200+'px');p.style.setProperty('--dy',(220+Math.random()*350)+'px');p.style.setProperty('--spin',(Math.random()-.5)*1200+'deg');p.style.animationDelay=Math.random()*.28+'s';layer.append(p);}
+ setTimeout(()=>layer.remove(),1900);
+}
+function win(){
+ if(terminal()||goalReached)return;clearGesture();goalReached=true;clearedGoals++;phase='won';powerMode=null;placingReward=null;rewardMenuOpen=false;rocking=false;clearCountdown();goalProgress=100;
+ $('overTitle').textContent='通關成功！';$('overText').textContent=(players===1?'太厲害了！':'全隊合作成功！')+' 堆疊 '+score+' 個物件。';
+ $('rescueChoices').replaceChildren();$('continueGame').hidden=false;$('again').textContent='再玩一局';$('gameOver').hidden=false;message('全隊通關！','guard');sound('win');celebrate();updateUI();
+}
+function extendGoal(){
+ if(netMode&&!netApplying&&(!netHost()||!bridge()?.available()))return;
+ if(phase!=='won')return;goalHeight+=500;goalReached=false;clearCountdown();goalProgress=0;phase='aim';$('gameOver').hidden=true;message('再挑戰下一道彩帶！');updateUI();saveCheckpoint();
+}
+function clearCountdown(){
+ const wasActive=goalCount>0;goalHold=0;goalCount=0;
+ if(wasActive){$('goalCountdown').hidden=true;$('pick').disabled=phase!=='aim'||!!powerMode;updatePowers();for(let id of ['left','right','ccw','cw','drop'])$(id).disabled=phase!=='aim'||!!powerMode;}
+ return wasActive;
+}
+function evaluateGoal(dt,settled,support){
+ let h=0;for(const b of bodies.slice(1))if(support.has(b))h=Math.max(h,FLOOR-b.minY);
+ const pct=Math.min(100,Math.floor(100*h/goalHeight));if(pct!==goalProgress){goalProgress=pct;updateGoalUI();}
+ const ready=h>=goalHeight&&settled&&bodies.slice(1).every(b=>support.has(b))&&phase==='aim'&&!powerMode&&!placingReward;
+ if(!ready){
+  if(clearCountdown()&&phase==='aim'&&!powerMode)message('尚未穩定，重新確認…','danger');
+  return;
+ }
+ goalHold+=dt;
+ if(goalHold>=3-1e-8){win();return;}
+ const count=Math.max(1,Math.ceil(3-goalHold));
+ if(count!==goalCount){
+  const first=goalCount===0;goalCount=count;$('countNum').textContent=count;$('goalCountdown').hidden=false;sound('count',count);
+  if(first){dragging=false;stopHold();$('pick').disabled=true;updatePowers();for(let id of ['left','right','ccw','cw','drop'])$(id).disabled=true;}
+ }
+ $('goalCountdown').style.setProperty('--remaining',Math.max(0,1-goalHold/3)*360+'deg');
+ message('保持平衡，撐住 3 秒！','guard');
+}
+function atBody(x,y){
+ const worldY=y+camera;
+ for(let i=bodies.length-1;i>=1;i--){
+  const b=bodies[i];if(x<b.minX||x>b.maxX||worldY<b.minY||worldY>b.maxY)continue;
+  let pos=false,neg=false;for(let j=0;j<b.verts.length;j++){const a=b.verts[j],n=b.verts[(j+1)%b.verts.length],cross=(n.x-a.x)*(worldY-a.y)-(n.y-a.y)*(x-a.x);if(cross>0)pos=true;if(cross<0)neg=true;}
+  if(!(pos&&neg))return b;
+ }
+ return null;
+}
+function detonate(b){
+ if(!netAct()||powerMode!=='blast'||!b||terminal()||b.static||!bodies.includes(b))return;
+ if(netRemote()){emitCommand('blast',{id:b._nid});cancelPower();return;}
+ if(free)undo=checkpoint;const dead=b.structureId?bodies.filter(o=>o.structureId===b.structureId):[b],deadX=b.x,deadY=b.y,wasPending=phase==='fall'&&dead.includes(dropBody);
+ for(let o of dead)if(o.counted)score=Math.max(0,score-1);
+ breakBonds(dead);bodies=bodies.filter(o=>!dead.includes(o));beginPowerAction();
+ const particles=Array.from({length:24},(_,i)=>{let a=i*2*Math.PI/24+Math.random()*.2,v=24+Math.random()*100;return {vx:Math.cos(a)*v,vy:Math.sin(a)*v,r:2+Math.random()*3};});
+ effects.push({kind:'blast',x:deadX,y:deadY,t:0,particles});sound('fail');
+ for(let o of bodies.slice(1)){const dx=o.x-deadX,dy=o.y-deadY,d=Math.hypot(dx,dy);if(d<95&&d>1){let strength=38*(1-d/95);kick(o,dx/d*strength,dy/d*strength,dx/d*.22);}}
+ if(wasPending){dropBody=null;if(!dropIsBonus){nowPiece=nextPiece;nextPiece=randPiece();}dropIsBonus=false;phase='resolve';angle=0;aim=210;}
+ message('爆破成功，小心失去支撐！','danger');updateUI();
+}
+function connected(contacts){
+ const supported=new Set([base,...ramps]);let changed=true;
+ while(changed){changed=false;for(let c of contacts){let a=rootOf(c.a),b=rootOf(c.b);if(supported.has(a)&&!supported.has(b)){supported.add(b);changed=true;}else if(supported.has(b)&&!supported.has(a)){supported.add(a);changed=true;}}}
+ return new Set(bodies.filter(b=>supported.has(rootOf(b))));
+}
+function tick(dt){
+ if(terminal())return;
+ const contacts=step(ramps.length?[...bodies,...ramps]:bodies,params,dt),movable=bodies.slice(1),support=connected(contacts);lastSupport=support;
+ if(phase!=='over'&&movable.some(b=>b.minY>FLOOR+48||((b.maxX<0||b.minX>W)&&b.y>FLOOR))){lose();return;}
+ if(phase==='over')return;
+ const settled=movable.every(b=>Math.hypot(b.vx,b.vy)<12&&Math.abs(b.w)<.24),allSupported=movable.every(b=>support.has(b));
+ const touched=phase==='fall'&&!!dropBody&&contacts.some(c=>rootOf(c.a)===rootOf(dropBody)||rootOf(c.b)===rootOf(dropBody));
+ if(touched){impact=true;if(!contactSoundPlayed){contactSoundPlayed=true;sound(dropBody.type.voice?'cat':'impact',dropBody.type.voice);}}
+ const autoFused=free?false:fuseAdjacentIce(dt,contacts,support);
+ if(autoFused&&phase==='aim'&&settled&&allSupported)saveCheckpoint();
+ contactAge=(touched||movable.some(b=>support.has(b)&&(Math.abs(b.w)>.24||Math.abs(b.vx)>12)))?0:contactAge+dt;
+ const clearlyFalling=movable.some(b=>!support.has(b)&&b.vy>65&&(b.minY>FLOOR-12||b.maxX<(ramps[0]?.minX??base.minX)||b.minX>(ramps[1]?.maxX??base.maxX)));
+ rocking=!settled&&!clearlyFalling&&(impact||phase==='resolve'||phase==='aim')&&(contactAge<.23||movable.some(b=>support.has(b)&&(Math.abs(b.w)>.24||Math.abs(b.vx)>12)));
+ if(phase==='fall'||phase==='resolve'){
+  pendingTime+=dt;
+  const ready=settled&&allSupported&&(phase==='resolve'||!!dropBody&&support.has(dropBody));
+  stableTime=ready?stableTime+dt:0;
+  if(stableTime>=params.stableHold&&!powerMode){
+   if(phase==='fall')next();
+   else{phase='aim';impact=false;rocking=false;message('穩住了！ 繼續這一回合');updateUI();saveCheckpoint();}
+  }else if(!powerMode){
+   if(ready)message('確認平衡 '+Math.min(params.stableHold,stableTime).toFixed(1)+' / '+params.stableHold.toFixed(1)+' 秒');
+   else if(rocking)message('搖搖欲墜…','danger');
+   else if(phase==='fall'&&!impact)message('小心平衡…');
+   else message('等待整座塔穩定…','danger');
+  }
+ }else if(rocking&&!powerMode)message('小心！上一回合尚未完全穩定','danger');
+ if(!free)evaluateGoal(dt,settled,support);
+ followTower(settled,allSupported,support);
+}
+let extra=0;
+function fitStage(){
+ const r=canvas.getBoundingClientRect();
+ if(!r.width||!r.height)return;
+ extra=Math.max(0,Math.round(W*r.height/r.width)-H);
+ const size=2*(H+extra);
+ if(canvas.height!==size)canvas.height=size;
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(fitStage).observe(canvas);
+// Heights use the existing camera only. The scenery never samples individual pieces.
+// A separate cached canvas avoids painting the panorama on every physics tick.
+const scenery=(()=>{
+ const bg=document.createElement('canvas'),c=bg.getContext('2d');
+ bg.setAttribute('aria-hidden','true');bg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+ canvas.before(bg);
+ const images={};let ready=0,last=-1;
+ for(const name of ['fuji','village','sakura']){
+  const img=images[name]=new Image();img.onload=()=>ready++;img.src='./assets/'+name+'.webp';
+ }
+ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+ const sheet=new Image();sheet.src='./assets/clouds32.webp';
+ const heights=[116,45,100,114,87,136,82,135];
+ const forms=[4,0,6,2,5,1,3,7,0,4,2,6,3,1,7,5,6,0,3];
+ const xs=[296,27,237,88,315,8,244,52,137,301,18,212,332,81,13,283,74,293];
+ const widths=[87,81,110,74,67,133,97,70,76,85,96,115,73,128,75,64,112];
+ const offset=[0,-11,21,-4,-20,14,3,-16,18,-22,8];
+ function paintClouds(d,height){
+  if(!sheet.naturalWidth)return;
+  const drift=.58*d,mid=height*.5,peak=height*850/1402+.70*d;
+  const first=Math.max(0,Math.floor((drift-height-160)/140)),end=Math.ceil((drift+500)/140);
+  ctx.save();
+  for(let i=first;i<=end;i++){
+   const id=forms[i%forms.length],sh=heights[id],w=widths[i%widths.length],h=w*sh/252;
+   const band=300+drift-140*i+offset[i%offset.length];
+   const y=band+(.035*((i*7)%5-2))*clamp(band-mid,-380,380);
+   if(y>=height||y+h<0||y>=peak)continue;
+   // Wind shifts a silhouette horizontally. Only the lens determines its altitude.
+   const t=skyTime*(.039+.006*(i%6))+i*2.39;
+   const x=xs[i%xs.length]+(39+i%4*6)*Math.sin(t)+8*Math.sin(t*1.7+i);
+   ctx.globalAlpha=(.68+.065*(i%4))*(.55+.45*smooth((y+h-15)/80))*smooth((peak-y-h+18)/48);
+   ctx.drawImage(sheet,id%2*256+2,Math.floor(id/2)*144+4,252,sh,x,y-extra,w,h);
+  }
+  ctx.restore();
+ }
+ return function paint(){
+  if(ready!==3)return;
+  const height=H+extra,d=Math.max(0,-camera);
+  if(bg.height!==canvas.height||bg.width!==canvas.width){bg.width=canvas.width;bg.height=canvas.height;last=-1}
+  paintClouds(d,height);
+  if(d===last)return;last=d;
+  
+  c.setTransform(2,0,0,2,0,0);
+  const deep=smooth((d-160)/1100);
+  const grad=c.createLinearGradient(0,0,0,height);
+  grad.addColorStop(0,'rgb('+[164-48*deep,226-25*deep,230+9*deep].join(',')+')');
+  grad.addColorStop(1,'rgb('+[195-17*deep,240-7*deep,241+10*deep].join(',')+')');
+  c.fillStyle=grad;c.fillRect(0,0,W,height);
+  for(const [key,start,speed] of [['fuji',850,.70],['village',950,.85],['sakura',600,1]]){
+   const y=height*start/1402+d*speed;
+   if(y<height)c.drawImage(images[key],0,y,W,height*(1402-start)/1402+0.5)
+  }
+ }
+})();
+
+function backdrop(){
+ ctx.clearRect(0,-extra,W,H+extra);scenery();let t=performance.now()/1000;
+ const bloom=clamp(1+camera/325,0,1);if(!bloom)return;ctx.save();ctx.globalAlpha=bloom;
+ for(let i=0;i<12;i++){let y=(i*73+t*(10+i%4*4))%(540+extra)-10-extra;ctx.save();ctx.translate((i*131+Math.sin(i+t*.45)*22+20)%440,y);ctx.rotate(i+t*.65);ellipse(ctx,0,0,3.9,2.2,'#ffb6acb0');ctx.restore()}
+ ctx.restore();
+}
+function draw(){
+ ctx.setTransform(canvas.width/W,0,0,canvas.height/(H+extra),0,extra*2);backdrop();
+ ctx.save();ctx.translate(0,-camera);
+ const ribbon=FLOOR-goalHeight;
+ if(!free&&ribbon>=camera-extra&&ribbon<=camera+H){ctx.save();ctx.globalAlpha=clamp((ribbon-camera+extra-55)/22,0,1);ctx.strokeStyle=goalCount?'#e0568b':'#c95077';ctx.lineWidth=goalCount?4+2*Math.sin(goalHold*Math.PI*2)**2:3;ctx.setLineDash([9,5]);ctx.beginPath();ctx.moveTo(0,ribbon);ctx.lineTo(W,ribbon);ctx.stroke();ctx.setLineDash([]);for(let i=10;i<W;i+=28){fillShape(ctx,[[i,ribbon],[i+14,ribbon],[i+7,ribbon+10]],i%3?'#e9a0b0':'#edbc61','#c95077',.4);}ctx.font='bold 12px sans-serif';ctx.textAlign='right';ctx.fillStyle='#a54065';ctx.fillText('GOAL',W-8,ribbon-8);ctx.restore();}
+ let w=params.platform;
+ // platform supports
+ ctx.fillStyle='#828f7d';ctx.fillRect(210-w/2+15,FLOOR+22,11,24);ctx.fillRect(210+w/2-26,FLOOR+22,11,24);
+ for(let rail of ramps){
+  const v=rail.verts.map(p=>[p.x,p.y]);fillShape(ctx,v,'#c69a57','#8e6032',2);
+  const top=v.filter(p=>p[1]===Math.min(...v.map(o=>o[1]))||p[1]===FLOOR);
+  if(top.length>=2)line(ctx,[top[0],top[1]],'#ffdb8c',3);
+  // bolt at the platform hinge
+  const x=rail===ramps[0]?210-w/2:210+w/2;ellipse(ctx,x,FLOOR+5,3.8,3.8,'#fff0bd');
+ }
+ wood(ctx,210-w/2,FLOOR,w,23);
+ if(phase==='aim'&&!powerMode&&!goalCount){
+  const y=pointY(),floor=highest();
+  ctx.save();ctx.setLineDash([4,6]);ctx.strokeStyle='#446c65a0';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(aim,y+18);ctx.lineTo(aim,Math.max(y+18,floor-1));ctx.stroke();ctx.restore();
+  art(ctx,activePiece(),aim,y,angle,true);
+  const marker=activePiece().kind==='milk'?y-8:y;ctx.fillStyle='#42685e';ctx.beginPath();ctx.moveTo(aim-5,marker-44);ctx.lineTo(aim+5,marker-44);ctx.lineTo(aim,marker-37);ctx.closePath();ctx.fill();
+ }
+ for(let b of bodies.slice(1)){
+  art(ctx,b.type,b.x,b.y,b.angle);
+  const eligible=powerMode==='ice'&&!!iceSupport(b);
+  if(powerMode&&!directPaw){
+   ctx.save();ctx.beginPath();b.verts.forEach((v,i)=>i?ctx.lineTo(v.x,v.y):ctx.moveTo(v.x,v.y));ctx.closePath();
+   if(powerMode==='blast'||powerMode==='paw'||eligible){
+    const chosen=b===hoverBody||b===pawTarget;ctx.strokeStyle=powerMode==='blast'?(chosen?'#c14f25':'#f6a85f'):powerMode==='paw'?(chosen?'#4a7837':'#93ba63'):(chosen?'#298cb4':'#76cee9');
+    ctx.lineWidth=chosen?4:2;ctx.setLineDash(chosen?[]:[4,4]);ctx.stroke();
+   }
+   ctx.restore();
+  }
+ }
+ // Render the same crystal skin in both modes; only actual ice-bond members.
+ const crystals=new Map();
+ for(const pair of bonds)for(const b of pair){if(!bodies.includes(b))continue;const root=rootOf(b);if(!crystals.has(root))crystals.set(root,new Set());crystals.get(root).add(b);}
+ for(const members of crystals.values())drawCrystal([...members]);
+ if(powerMode==='paw'&&pawTarget){
+  ctx.save();path(ctx,pawTarget.verts.map(v=>[v.x,v.y]));
+  if(directPaw){
+   // A soft, render-only selection halo; only the held piece is outlined.
+   ctx.lineJoin='round';ctx.strokeStyle='rgba(255,249,214,.42)';ctx.lineWidth=7;ctx.shadowColor='rgba(255,249,214,.85)';ctx.shadowBlur=9;ctx.stroke();
+   ctx.shadowBlur=0;ctx.strokeStyle='rgba(255,255,237,.96)';ctx.lineWidth=2.1;ctx.stroke();
+  }else{ctx.strokeStyle='#4a7837';ctx.lineWidth=3;ctx.stroke();}
+  ctx.restore();
+ }
+ for(let e of effects){
+  let t=e.t;ctx.save();ctx.globalAlpha=Math.max(0,1-t/.65);ctx.strokeStyle=e.kind==='ice'?'#78d5f6':e.kind==='paw'?'#84ad57':e.kind==='guard'?'#f6d174':'#f2a249';ctx.lineWidth=4*(1-t/.65)+1;ctx.beginPath();ctx.arc(e.x,e.y,12+t*117,0,Math.PI*2);ctx.stroke();
+  for(let p of e.particles)ellipse(ctx,e.x+p.vx*t,e.y+p.vy*t+70*t*t,p.r,p.r,'#c95d37');
+  if(e.kind==='paw'){ctx.fillStyle='#526d36';ctx.font='bold 26px sans-serif';ctx.textAlign='center';ctx.fillText(e.dir<0?'◀':'▶',e.x+e.dir*(10+t*30),e.y-10);}
+  if(e.kind==='ice'){ctx.fillStyle='#dff8ff';ctx.font='bold 26px sans-serif';ctx.textAlign='center';ctx.fillText('❄',e.x,e.y-8);}
+  ctx.restore();
+ }
+
+ if(debugCollision){
+  ctx.save();ctx.lineJoin='round';ctx.lineWidth=1.25;
+  for(const b of [...bodies,...ramps]){
+   path(ctx,b.verts.map(v=>[v.x,v.y]));ctx.strokeStyle=b.static?'#673ab7':lastSupport.has(b)?'#0079be':'#dc4141';ctx.stroke();
+  }
+  if(phase==='aim'&&!powerMode&&!goalCount){
+   ctx.save();ctx.translate(aim,pointY());ctx.rotate(angle);ctx.strokeStyle='#009276';ctx.setLineDash([3,2]);
+   const p=activePiece();for(const [part,x,y] of compound[p.kind]||[[p,0,0]]){path(ctx,part.poly.map(v=>[v[0]+x,v[1]+y]));ctx.stroke();}ctx.restore();
+  }
+  ctx.restore();
+ }
+ ctx.restore();
+ if(debugCollision){ctx.save();ctx.font='bold 10px sans-serif';ctx.fillStyle='#f9fcf4ee';ctx.fillRect(5,45-extra,190,16);ctx.fillStyle='#214750';ctx.fillText('輪廓檢查：藍＝接觸連通　紅＝未連通',8,56-extra);ctx.restore();}
+}
+// Render-only skin: offset each convex collision polygon a little, then draw
+// their UNION, not a convex hull around the group. Concavities stay open.
+// No new bodies, collision polygons, masses, impulses or physics parameters.
+const ICE_RIM=1.8,ICE_CORNER_CAP=2.8;
+const cross2=(ax,ay,bx,by)=>ax*by-ay*bx;
+function crystalPolygon(body){
+ let v=body.verts.map(p=>[p.x,p.y]);
+ const area=v.reduce((sum,p,i)=>{const q=v[(i+1)%v.length];return sum+cross2(...p,...q);},0);
+ if(area<0)v.reverse(); // All paths same winding for a nonzero-fill union.
+ const normal=(p,q)=>{const dx=q[0]-p[0],dy=q[1]-p[1],d=Math.hypot(dx,dy)||1;return [dy/d,-dx/d];};
+ const outer=[];
+ for(let i=0;i<v.length;i++){
+  const p=v[i],u=normal(v[(i+v.length-1)%v.length],p),w=normal(p,v[(i+1)%v.length]);
+  const k=ICE_RIM/Math.max(1e-6,1+u[0]*w[0]+u[1]*w[1]),dx=(u[0]+w[0])*k,dy=(u[1]+w[1])*k;
+  if(Math.hypot(dx,dy)<=ICE_CORNER_CAP)outer.push([p[0]+dx,p[1]+dy]);
+  else outer.push([p[0]+u[0]*ICE_RIM,p[1]+u[1]*ICE_RIM],[p[0]+w[0]*ICE_RIM,p[1]+w[1]*ICE_RIM]);
+ }
+ return outer;
+}
+// Clip a segment against a convex polygon; the covered interval is hidden
+// from the outer border. Coincident same-facing edges keep one copy.
+function coveredInterval(a,b,poly,keepCoincident){
+ let lo=0,hi=1;const dx=b[0]-a[0],dy=b[1]-a[1];
+ for(let i=0;i<poly.length;i++){
+  const p=poly[i],q=poly[(i+1)%poly.length],ex=q[0]-p[0],ey=q[1]-p[1];
+  const c=cross2(ex,ey,a[0]-p[0],a[1]-p[1]),d=cross2(ex,ey,dx,dy);
+  if(Math.abs(d)<1e-8){if(c< -1e-7)return null;if(Math.abs(c)<1e-7&&keepCoincident&&ex*dx+ey*dy>0)return null;continue;}
+  const t=-c/d;if(d>0)lo=Math.max(lo,t);else hi=Math.min(hi,t);
+  if(hi-lo<=1e-7)return null;
+ }
+ return [lo,hi];
+}
+function crystalEdges(polys){
+ const edges=[];
+ for(let i=0;i<polys.length;i++)for(let j=0;j<polys[i].length;j++){
+  const a=polys[i][j],b=polys[i][(j+1)%polys[i].length];let open=[[0,1]];
+  for(let k=0;k<polys.length&&open.length;k++)if(k!==i){
+   const cut=coveredInterval(a,b,polys[k],i<k);if(!cut)continue;
+   const [l,h]=cut;open=open.flatMap(([s,e])=>h<=s||l>=e?[[s,e]]:[...(l>s?[[s,l]]:[]),...(h<e?[[h,e]]:[])]);
+  }
+  const at=t=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t];
+  for(const [s,e] of open)if(e-s>1e-6)edges.push([at(s),at(e)]);
+ }
+ return edges;
+}
+function drawCrystal(members){
+ const polys=members.map(crystalPolygon),points=polys.flat();if(!points.length)return;
+ const minX=Math.min(...points.map(v=>v[0])),maxX=Math.max(...points.map(v=>v[0])),minY=Math.min(...points.map(v=>v[1])),maxY=Math.max(...points.map(v=>v[1]));
+ ctx.save();ctx.lineJoin='round';ctx.beginPath();
+ for(const poly of polys){poly.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.closePath();}
+ const g=ctx.createLinearGradient(minX,minY,maxX,maxY);g.addColorStop(0,'#e6fbff77');g.addColorStop(.48,'#b4e4f331');g.addColorStop(1,'#50b2d766');ctx.fillStyle=g;ctx.fill();ctx.clip();
+ const tones=['#e8fdff91','#81c9e166','#f3ffff75','#58a6c75e'];
+ for(let n=0;n<polys.length;n++){
+  const outer=polys[n],cx=members[n].x,cy=members[n].y,inner=outer.map(([x,y])=>[x+(cx-x)*.17,y+(cy-y)*.17]);
+  for(let i=0;i<outer.length;i++){const j=(i+1)%outer.length;path(ctx,[outer[i],outer[j],inner[j],inner[i]]);ctx.fillStyle=tones[i%tones.length];ctx.fill();line(ctx,[outer[i],inner[i],inner[j]],'#eaffffb3',1.05);}
+  const q=[cx,cy];for(let i=0;i<inner.length;i+=3){const j=(i+2)%inner.length;path(ctx,[inner[i],q,inner[j]]);ctx.fillStyle=i%2?'#b3e9ff1a':'#ffffff28';ctx.fill();line(ctx,[inner[i],q,inner[j]],'#e7faff65',.8);}
+ }
+ ctx.restore();ctx.save();ctx.lineJoin='round';ctx.lineCap='round';ctx.beginPath();
+ for(const [a,b] of crystalEdges(polys)){ctx.moveTo(...a);ctx.lineTo(...b);}
+ ctx.strokeStyle='#287c9bd9';ctx.lineWidth=3;ctx.stroke();ctx.strokeStyle='#e8fbffe6';ctx.lineWidth=1.15;ctx.stroke();ctx.restore();
+}
+function animate(ts){
+ if(!playing||(!netMode&&!$('sheet').hidden)||document.hidden){lastTs=0;frame=requestAnimationFrame(animate);return}
+ if(netMode&&!netHost()){
+  const delta=lastTs?Math.min(.065,(ts-lastTs)/1000):0;lastTs=ts;skyTime+=delta;bridge()?.render(ts);draw();placePawControls();frame=requestAnimationFrame(animate);return;
+ }
+ if(netMode&&!bridge()?.available()){lastTs=0;draw();frame=requestAnimationFrame(animate);return;}
+
+
+ const delta=lastTs?Math.min(.065,(ts-lastTs)/1000):0;lastTs=ts;
+ for(let e of effects)e.t+=delta;effects=effects.filter(e=>e.t<.65);hintTime=Math.max(0,hintTime-delta);
+ const target=rocking&&phase!=='over'?params.rockSpeed:1;
+ timeScale+=(target-timeScale)*Math.min(1,delta*8);
+ acc+=delta*timeScale;while(acc>=1/120){tick(1/120);acc-=1/120;}
+ const visualDt=Math.min(delta,1/30);advanceCamera(visualDt);skyTime+=visualDt;
+ if(powerMode)message(powerMessage(),powerMode==='ice'?'ice':powerMode==='paw'?'paw':'target');
+ draw();placePawControls();if(netMode)bridge()?.frame(ts);frame=requestAnimationFrame(animate);
+}
+$('rewardDismiss').addEventListener('click',()=>{rewardMenuOpen=false;updatePowers();});
+$('guard').addEventListener('click',useGuard);for(let k of Object.keys(rewardMeta))$('reward-'+k).addEventListener('click',()=>chooseReward(k));
+$('ice').addEventListener('click',useIce);$('blast').addEventListener('click',useBlast);$('paw').addEventListener('click',usePaw);$('again').addEventListener('click',restart);$('drop').addEventListener('click',drop);
+// A precise tap, followed by gradual acceleration only after holding.
+let stopHold=()=>{};
+function bindHold(id,first,repeat,interval=16,onRelease=null){
+ const el=$(id);let delay=null,timer=null,held=false,repeated=false,start=0,last=0;
+ function stop(){el.classList.remove('key-down');if(held&&repeated&&onRelease)onRelease();held=false;repeated=false;clearTimeout(delay);clearInterval(timer);delay=timer=null;}
+ el.addEventListener('pointerdown',e=>{
+  if(el.disabled||e.button!==0||held)return;e.preventDefault();stopHold();stopHold=stop;held=true;el.classList.add('key-down');try{el.setPointerCapture(e.pointerId)}catch{}first();
+  delay=setTimeout(()=>{if(held){start=last=performance.now();timer=setInterval(()=>{
+   if(el.disabled||!held){stop();return;}const now=performance.now(),dt=Math.min((now-last)/1000,.06);last=now;repeated=true;repeat((now-start)/1000,dt);
+  },interval);}},230);
+ });
+ for(let event of ['pointerup','pointercancel','lostpointercapture'])el.addEventListener(event,stop);
+ el.addEventListener('click',e=>{if(e.detail===0&&!el.disabled)first();});
+}
+const moveSpeed=t=>Math.min(135,30+t*92),rotateSpeed=t=>Math.min(155,25+t*112);
+bindHold('left',()=>aimX(aim-1),(t,dt)=>aimX(aim-moveSpeed(t)*dt));
+bindHold('right',()=>aimX(aim+1),(t,dt)=>aimX(aim+moveSpeed(t)*dt));
+bindHold('ccw',()=>rotate(-1),(t,dt)=>rotate(-rotateSpeed(t)*dt,true),16,snapAngle);
+bindHold('cw',()=>rotate(1),(t,dt)=>rotate(rotateSpeed(t)*dt,true),16,snapAngle);
+const pawHoldSpeed=t=>Math.min(102,24+t*80);
+bindHold('pawLeft',()=>pushPaw(-1),(t)=>pushPaw(-1,pawHoldSpeed(t),true),48);
+bindHold('pawRight',()=>pushPaw(1),(t)=>pushPaw(1,pawHoldSpeed(t),true),48);
+const releaseDropKey=()=>$('drop').classList.remove('key-down');
+$('drop').addEventListener('pointerdown',e=>{if(!$('drop').disabled&&e.button===0)$('drop').classList.add('key-down');});
+for(const name of ['pointerup','pointercancel','lostpointercapture','pointerleave'])$('drop').addEventListener(name,releaseDropKey);
+window.addEventListener('blur',()=>{stopHold();releaseDropKey();});document.addEventListener('visibilitychange',()=>{if(document.hidden){stopHold();releaseDropKey();}});
+for(let b of document.querySelectorAll('[data-n]'))b.addEventListener('click',()=>{if(players!==+b.dataset.n){players=+b.dataset.n;restart();}});
+for(let b of document.querySelectorAll('[data-goal]'))b.addEventListener('click',()=>{if(selectedGoal!==+b.dataset.goal){selectedGoal=+b.dataset.goal;restart();}});
+$('continueGame').addEventListener('click',extendGoal);
+function pointer(e){const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*W/r.width,y:(e.clientY-r.top)*(H+extra)/r.height-extra};}
+function locate(e){aimX(pointer(e).x);}
+// Shared aim and stack gesture routing for both game modes.
+// A rotation session belongs to the first finger until it lifts.
+const touches=new Map();let gesture=null,gestureTimer=null,gestureRepeat=null,lastAimTap=null;
+const TAP_SLOP=12, DOUBLE_TAP_MS=330, DOUBLE_TAP_RADIUS=24, HIT_SLOP=9;
+const DIRECT_PAW_MS=220, BUTTON_PAW_MS=350;
+// Stack taps use a separate sequence: two points choose direction; a third
+// tap on the original body takes priority over freezing.
+const STACK_TAP_MS=330, DIRECTION_MIN=8, DIRECTION_COS=.5;
+let stackTaps=[],stackTapTimer=null;
+function clearStackTaps(){clearTimeout(stackTapTimer);stackTapTimer=null;stackTaps=[];}
+function armStackTaps(){clearTimeout(stackTapTimer);stackTapTimer=setTimeout(commitStackTaps,STACK_TAP_MS);}
+function commitStackTaps(){
+ const seq=stackTaps;clearStackTaps();if(!validGesture()||!seq.length)return;
+ const a=seq[0].body;if(!a||!bodies.includes(a))return;
+ if(seq.length===1){
+  if(powerMode==='paw'){if(pawTarget===a){cancelPower();message('已完成微調');}else selectPaw(a);}
+  return;
+ }
+ if(powerMode==='ice'||powerMode==='blast')return;
+ const target=directionalIce(a,seq[0],seq[1]);
+ if(target){if(ensurePower('ice'))weld(a,target);}
+ else message('請朝相互接觸的物件點第二下','ice');
+}
+function directionalIce(a,first,second){
+ // World coordinates account for camera motion; relative direction is from
+ // first tap to second tap, not a fixed downward direction.
+ const dx=second.wx-first.wx,dy=second.wy-first.wy,d=Math.hypot(dx,dy);
+ if(d<DIRECTION_MIN)return null;
+ const candidates=[];
+ for(const b of bodies.slice(1)){
+  if(!canPair(a,b))continue;
+  const bx=b.x-a.x,by=b.y-a.y,dist=Math.hypot(bx,by);
+  if(!dist||(bx*dx+by*dy)/(dist*d)<DIRECTION_COS)continue;
+  candidates.push({b,dist,hit:polyDistance(second.wx,second.wy,b.verts)});
+ }
+ candidates.sort((u,v)=>u.hit-v.hit||u.dist-v.dist);
+ return candidates[0]?.b||null;
+}
+function recordStackTap(t){
+ const now=performance.now(),prev=stackTaps.at(-1);
+ if(prev&&t.started-prev.time>STACK_TAP_MS)commitStackTaps();
+ if(!stackTaps.length){if(!t.body||!bodies.includes(t.body))return;stackTaps=[{...t,time:now}];armStackTaps();return;}
+ const first=stackTaps[0];
+ if(stackTaps.length===2){
+  const second=stackTaps[1];
+  if(t.body===first.body&&second.body===first.body&&bodies.includes(first.body)){
+   clearStackTaps();if(ensurePower('blast'))detonate(first.body);return;
+  }
+  // A third tap on a different body is not a blast. Cancel the ambiguous
+  // sequence instead of firing a surprising freeze while a third tap occurs.
+  clearStackTaps();return;
+ }
+ stackTaps.push({...t,time:now});armStackTaps();
+}
+function stopGestureTimers(){clearTimeout(gestureTimer);clearInterval(gestureRepeat);gestureTimer=gestureRepeat=null;}
+function releaseDirectPaw(){
+ if(!directPaw)return;
+ stopGestureTimers();cancelPower();
+ if(!terminal())message(phase==='aim'?'已完成微調':'等待整座塔穩定…');
+}
+function clearGesture(){stopGestureTimers();clearStackTaps();touches.clear();gesture=null;dragging=false;lastAimTap=null;releaseDirectPaw();}
+function validGesture(){return playing&&$('sheet').hidden&&!terminal()&&netAct();}
+function polyDistance(x,y,poly){
+ let pos=false,neg=false,d=Infinity;
+ for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length],dx=b.x-a.x,dy=b.y-a.y,c=dx*(y-a.y)-dy*(x-a.x);pos||=c>1e-7;neg||=c< -1e-7;
+  const t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);d=Math.min(d,Math.hypot(x-a.x-dx*t,y-a.y-dy*t));}
+ return pos&&neg?d:0;
+}
+function aimHit(p){
+ if(phase!=='aim'||powerMode||goalCount)return false;
+ const type=activePiece(),c=Math.cos(angle),sn=Math.sin(angle),dy=p.y+camera-pointY(),dx=p.x-aim;
+ const x=dx*c+dy*sn,y=-dx*sn+dy*c;
+ const parts=compound[type.kind]||[[type,0,0]];
+ // Art extends a few units beyond the collision polygon (ears, handles, bob).
+ return parts.some(([part,ox,oy])=>polyDistance(x-ox,y-oy,part.poly.map(([x,y])=>({x,y})))<=5);
+}
+function touchPoint(e){const p=pointer(e),body=atBody(p.x,p.y),slop=HIT_SLOP*W/canvas.getBoundingClientRect().width;
+ let nearBody=body,best=slop;const worldY=p.y+camera;
+ if(!body)for(const b of bodies.slice(1)){const d=polyDistance(p.x,worldY,b.verts);if(d<=best){nearBody=b;best=d;}}
+ return {x:e.clientX,y:e.clientY,endX:e.clientX,endY:e.clientY,wx:p.x,wy:worldY,body,nearBody,aimHit:!body&&aimHit(p),offset:aim-p.x,aimPiece:activePiece(),aimReward:placingReward};
+}
+function activatePaw(g,t){
+ if(!validGesture()||gesture!==g||g.points.length!==1||g.moved||!bodies.includes(t.body)||powerMode!==g.mode||powerMode&&powerMode!=='paw')return;
+ g.held=true;lastAimTap=null;clearStackTaps();
+ if(powerMode!=='paw')choosePower('paw',true);
+ if(pawTarget!==t.body)selectPaw(t.body);
+ const start=performance.now();gestureRepeat=setInterval(()=>{
+  if(!validGesture()||gesture!==g||powerMode!=='paw'||pawTarget!==t.body||!bodies.includes(t.body)){stopGestureTimers();releaseDirectPaw();return;}
+  const dx=t.endX-t.x;if(Math.abs(dx)>8)pushPaw(Math.sign(dx),pawHoldSpeed((performance.now()-start)/1000),true);
+ },48);
+}
+function rotationBearing(a,b){
+ const r=canvas.getBoundingClientRect();
+ return Math.atan2((b.endY-a.endY)*(H+extra)/r.height,(b.endX-a.endX)*W/r.width);
+}
+function rotatePractice(g){
+ if(!g.rotating||g.released||touches.size!==2||!validGesture()||phase!=='aim'||powerMode||goalCount)return;
+ const [a,b]=g.points;
+ if(Math.hypot(b.endX-a.endX,b.endY-a.endY)<12){g.bearing=null;return;}
+ const bearing=rotationBearing(a,b);
+ if(g.bearing!==null){const delta=Math.atan2(Math.sin(bearing-g.bearing),Math.cos(bearing-g.bearing));angle+=delta;updateAngle();if(netRemote())emitCommand('aim',{x:aim,a:angle});}
+ g.bearing=bearing;
+}
+function startPractice(e,id){
+ if(!validGesture()||touches.has(id))return;
+ const t=touchPoint(e);t.started=performance.now();
+ touches.set(id,t);
+ if(gesture?.rotationSession){
+  const g=gesture;
+  if(!g.released&&!g.invalid&&g.points.length===1&&touches.size===2){g.points.push(t);g.rotating=true;g.bearing=Math.hypot(t.endX-g.points[0].endX,t.endY-g.points[0].endY)>=12?rotationBearing(...g.points):null;}
+  else {g.invalid=true;g.rotating=false;}
+  return;
+ }
+ if(!gesture){
+  // Allow a second directional tap in empty space, but never use an aim
+  // hit as a stack tap. Suspend the pending decision while a tap is down.
+  if(t.aimHit)clearStackTaps();
+  else if(stackTaps.length)clearTimeout(stackTapTimer);
+  gesture={points:[],moved:false,held:false,mode:powerMode,route:t.body?'stack':t.aimHit?'aim':'empty',started:performance.now()};
+ }
+ const g=gesture;g.points.push(t);stopGestureTimers();
+ if(g.points.length>1){
+  dragging=false;lastAimTap=null;clearStackTaps();releaseDirectPaw();
+  if(g.points.length===2&&g.route==='aim'&&!g.mode&&!g.held&&!g.released&&phase==='aim'&&!goalCount){
+   g.rotationSession=true;g.rotating=true;g.bearing=Math.hypot(g.points[1].endX-g.points[0].endX,g.points[1].endY-g.points[0].endY)>=12?rotationBearing(...g.points):null;
+  }else{g.invalid=true;g.rotating=false;}
+  return;
+ }
+ if(g.route==='stack'&&(!g.mode||g.mode==='paw'))gestureTimer=setTimeout(()=>activatePaw(g,t),g.mode==='paw'?BUTTON_PAW_MS:DIRECT_PAW_MS);
+ if(g.route==='aim'&&!g.mode)dragging=true;
+}
+function movePractice(e,id){
+ const t=touches.get(id),g=gesture;if(!t||!g)return;
+ t.endX=e.clientX;t.endY=e.clientY;const distance=Math.hypot(t.endX-t.x,t.endY-t.y);
+ if(distance>TAP_SLOP){g.moved=true;lastAimTap=null;clearStackTaps();if(!g.held)clearTimeout(gestureTimer);}
+ if(g.rotationSession){if(g.rotating)rotatePractice(g);return;}
+ if(g.points.length===1&&dragging&&g.route==='aim'&&!g.held&&g.moved)aimX(pointer(e).x+t.offset);
+}
+function ensurePower(mode){if(powerMode!==mode)choosePower(mode);return powerMode===mode;}
+function finishPractice(e,id){
+ const t=touches.get(id),g=gesture;if(!t||!g)return;
+ movePractice(e,id);touches.delete(id);stopGestureTimers();dragging=false;releaseDirectPaw();
+ if(g.rotationSession){
+  g.rotating=false;g.bearing=null;lastAimTap=null;clearStackTaps();
+  if(t===g.points[0])g.released=true;
+  else if(t===g.points[1])g.points.splice(1,1);
+  if(!touches.size)gesture=null;
+  return;
+ }
+ g.released=true;
+ if(touches.size)return;
+ gesture=null;if(!validGesture()||g.invalid){lastAimTap=null;clearStackTaps();return;}
+ if(g.held||g.points.length>1){clearStackTaps();lastAimTap=null;return;}
+ if(g.moved||performance.now()-g.started>=(g.route==='stack'&&!g.mode?DIRECT_PAW_MS:BUTTON_PAW_MS)){clearStackTaps();return;}
+ if(g.route==='stack'&&t.body&&bodies.includes(t.body)){
+  lastAimTap=null;
+  // Explicit button-selected tools keep their original single-tap behavior.
+  if(powerMode==='blast'){clearStackTaps();detonate(t.body);}
+  else if(powerMode==='ice'){clearStackTaps();weld(t.body);}
+  else recordStackTap(t);
+  return;
+ }
+ // An empty tap exits an already selected nudge, taking priority over queued stack taps.
+ if(g.route==='empty'&&powerMode==='paw'&&pawTarget){lastAimTap=null;cancelPower();message('已完成微調');return;}
+ if(g.route==='empty'&&stackTaps.length){lastAimTap=null;recordStackTap(t);return;}
+ if(g.route==='aim'&&!powerMode&&phase==='aim'&&!goalCount&&activePiece()===t.aimPiece&&placingReward===t.aimReward){
+  clearStackTaps();const now=performance.now(),prev=lastAimTap;
+  if(prev&&now-prev.time<=DOUBLE_TAP_MS&&prev.piece===t.aimPiece&&prev.reward===t.aimReward&&Math.hypot(t.x-prev.x,t.y-prev.y)<=DOUBLE_TAP_RADIUS){lastAimTap=null;drop();}
+  else lastAimTap={time:now,x:t.x,y:t.y,piece:t.aimPiece,reward:t.aimReward};
+ }else{lastAimTap=null;clearStackTaps();}
+}
+// An explicit UI action cancels any queued gesture before running its handler.
+document.addEventListener('pointerdown',e=>{if(e.target!==canvas)clearGesture();},true);
+// Safari may synthesize native pinch gestures separately from TouchEvents.
+for(const name of ['gesturestart','gesturechange','gestureend'])canvas.addEventListener(name,e=>e.preventDefault(),{passive:false});
+canvas.addEventListener('touchstart',e=>{e.preventDefault();for(const t of e.changedTouches)startPractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)movePractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchend',e=>{e.preventDefault();for(const t of e.changedTouches)finishPractice(t,t.identifier);},{passive:false});
+canvas.addEventListener('touchcancel',e=>{e.preventDefault();clearGesture();},{passive:false});
+// Ignore touch-generated PointerEvents to avoid running a selected tool twice.
+canvas.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'||e.button!==0)return;
+ e.preventDefault();try{canvas.setPointerCapture(e.pointerId)}catch{}startPractice(e,'p'+e.pointerId);
+});
+canvas.addEventListener('pointermove',e=>{if(e.pointerType==='touch')return;if(powerMode&&!gesture){const p=pointer(e);hoverBody=atBody(p.x,p.y);}movePractice(e,'p'+e.pointerId);});
+canvas.addEventListener('pointerup',e=>{if(e.pointerType!=='touch')finishPractice(e,'p'+e.pointerId);});
+for(const event of ['pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(e.pointerType!=='touch'&&touches.has('p'+e.pointerId))clearGesture();});
+canvas.addEventListener('pointerleave',()=>hoverBody=null);
+window.addEventListener('blur',clearGesture);document.addEventListener('visibilitychange',()=>{if(document.hidden)clearGesture();});
+$('play').addEventListener('contextmenu',e=>e.preventDefault());
+let keyboardRotated=false;
+window.addEventListener('keydown',e=>{
+ if(!playing)return;if(!$('sheet').hidden){if(e.key==='Escape'&&!$('choice').hidden){e.preventDefault();panel();}return;}if(!netAct())return;if(rewardMenuOpen&&e.key!=='Escape'&&e.key!=='g')return;if(e.target.matches('input,select,textarea'))return;
+ if(e.repeat&&(e.key==='ArrowUp'||e.key==='ArrowDown'))keyboardRotated=true;
+ let commands={ArrowLeft:()=>powerMode==='paw'&&pawTarget?pushPaw(-1,e.repeat?76:9,e.repeat):aimX(aim-(e.repeat?5:1)),ArrowRight:()=>powerMode==='paw'&&pawTarget?pushPaw(1,e.repeat?76:9,e.repeat):aimX(aim+(e.repeat?5:1)),ArrowUp:()=>rotate(e.repeat?3:1),ArrowDown:()=>rotate(e.repeat?-3:-1),' ':drop,i:useIce,b:useBlast,p:usePaw,g:useGuard,Escape:()=>{if(placingReward)chooseReward(placingReward);else if(powerMode)cancelPower();else{rewardMenuOpen=false;updatePowers();}}};
+ if(commands[e.key]){e.preventDefault();commands[e.key]();}else if(e.key.toLowerCase()==='r')ask(restart);
+});
+window.addEventListener('keyup',e=>{if(e.key==='ArrowUp'||e.key==='ArrowDown'){if(keyboardRotated)snapAngle();keyboardRotated=false;}});
+$('sound').addEventListener('change',()=>{if($('sound').checked)unlockAudio();});
+function positionCompactPreview(){
+ if(!$('sheet').classList.contains('compact-preview'))return;
+ const r=$('pick').getBoundingClientRect(),m=$('sheet').getBoundingClientRect();
+ $('sheet').style.setProperty('--preview-top',`${Math.max(0,r.bottom-m.top+4)}px`);
+}
+window.addEventListener('resize',positionCompactPreview);
+function panel(id){
+ if(rewardMenuOpen){rewardMenuOpen=false;updatePowers();}
+ clearGesture();
+ stopHold();dragging=false;
+ const compact=id==='choice'&&!free;
+ $('sheet').classList.toggle('compact-preview',compact);
+ $('sheet').hidden=!id;
+ if(compact)positionCompactPreview();
+ for(const el of document.querySelectorAll('#sheet article>div'))el.hidden=el.id!==id;
+}
+function play(mode){free=mode;players=mode?1:players;playing=true;unlockAudio();panel();$('home').hidden=true;$('play').hidden=false;restart();fitStage();draw()}
+function home(){if(netMode&&!netApplying){bridge()?.leave();return;}playing=false;panel();$('play').hidden=true;$('home').hidden=false}
+function ask(fn){$('question').textContent=fn===home?'回到首頁？':'重新開始？';panel('confirm');$('yes').onclick=()=>{panel();fn()}}
+$('free').onclick=()=>play(true);
+$('challenge').onclick=()=>{free=false;restart();$('record').textContent=best?'單人最佳　'+best+' 個':'每人都有一次救援機會';panel('setup')};
+$('begin').onclick=()=>play(false);
+$('close').onclick=$('resume').onclick=$('got').onclick=()=>panel();
+$('leave').onclick=home;
+$('homeBtn').onclick=()=>ask(home);$('reset').onclick=()=>ask(restart);
+$('no').onclick=$('menu').onclick=()=>panel('pause');
+$('help').onclick=()=>{$('guide').querySelectorAll('p')[0].textContent='直接拖曳上方待放置物件；第一指按住物件，第二指滑動旋轉，可反覆放開第二指再接續。單指點兩下放下；原有按鈕仍可使用。';$('guide').querySelectorAll('p')[1].textContent='短暫按住下方物件後左右挪移，手指放開即停止施力並解除光暈。若用挪移按鈕選取物件，仍可用左右三角形微調，輕點原物件、空白處或挪移按鈕解除。單指第一下點物件、第二下點方向，冰封該方向最接近的接觸物件；連點同一物件三下可爆破。雙擊會短暫等待第三下。原有道具按鈕仍可使用。';$('rules').textContent=free?'點右上方「下一個」剪影，查看或選擇下一個積木，也可切換目前積木。事件卡不限次數，斜板展開後持續有效。復原能退回最近一次操作前的穩定狀態。':'每成功放下 5 個物件，就在前 35 個物件內依序獲得斜板、橫板、T 板和ㄇ板。點右上剪影可查看下一個積木，不能更換。事件卡歸該回合玩家，放板不換人。碰到彩帶後穩住 3 秒就過關。';panel('guide')};
+// Challenge: read-only preview. Practice: choose next or current piece.
+let choiceTarget='next';
+function previewPiece(){return placingReward||dropIsBonus?nowPiece:nextPiece;}
+function refreshPreview(){
+ const p=previewPiece();if(!p)return;
+ const c=$('nextShape').getContext('2d');c.clearRect(0,0,112,88);
+ const index=pieces.indexOf(p),[l,t,w,h]=p.artBounds,extra=p.kind==='cat'?4:p.kind==='case'?9:0;
+ if(p.sprite?.naturalWidth||(!p.sprite&&atlas.naturalWidth)){if(p.sprite)c.drawImage(p.sprite,56+l,44+t,w,h);else c.drawImage(atlas,...crop[index],56+l-1,44+t-extra-1,w+2,h+extra+2);c.globalCompositeOperation='source-in';c.fillStyle='#24282b';c.fillRect(0,0,112,88);c.globalCompositeOperation='source-over';}
+ else{c.save();c.translate(56,44);path(c,p.poly);c.fillStyle='#24282b';c.fill();c.restore();}
+ $('pick').setAttribute('aria-label',free?'查看或選擇下一個積木':'查看下一個積木');
+}
+function showChoice(target='next'){
+ choiceTarget=target;
+ $('choiceTitle').textContent=target==='current'?'目前積木':'下一個積木';
+ $('choiceTabs').hidden=!free;$('chooseCurrent').disabled=!!placingReward;
+ $('chooseNext').setAttribute('aria-pressed',String(target==='next'));$('chooseCurrent').setAttribute('aria-pressed',String(target==='current'));
+ $('chooseNext').classList.toggle('active',target==='next');$('chooseCurrent').classList.toggle('active',target==='current');
+ $('catalog').hidden=!free;$('random').hidden=!free;$('previewDetail').hidden=free;
+ if(free){const selected=target==='current'?nowPiece:previewPiece();for(const [i,e] of [...$('catalog').children].entries()){e.classList.toggle('chosen-piece',pieces[i]===selected);e.setAttribute('aria-pressed',String(pieces[i]===selected));}}
+ else{const c=$('detailArt').getContext('2d');c.clearRect(0,0,300,220);art(c,previewPiece(),150,110,0,false,Math.min(2.5,190/previewPiece().artBounds[3]));}
+}
+$('pick').onclick=()=>{if(phase!=='aim'||powerMode||goalCount)return;showChoice();panel('choice');};
+$('sheet').addEventListener('click',e=>{if(! $('choice').hidden&&(e.target===$('sheet')||(!free&&e.target.closest('#previewDetail'))))panel();});
+$('chooseNext').onclick=()=>{if(free)showChoice('next');};
+$('chooseCurrent').onclick=()=>{if(free&&!placingReward)showChoice('current');};
+function pick(p){if(!free||phase!=='aim'||powerMode||goalCount||$('choice').hidden)return;
+ if(choiceTarget==='current'){if(placingReward)return;nowPiece=p;aim=210;angle=0;}
+ else if(placingReward)nowPiece=p;else nextPiece=p;
+ panel();updateUI();message(choiceTarget==='current'?'左右拖曳，調整落點':'已選好下一個積木');
+}
+$('random').onclick=()=>{if(free&&!$('choice').hidden)pick(randPiece());};
+function catalog(){
+ $('catalog').replaceChildren();
+ for(const piece of pieces){let item=document.createElement('button'),pic=document.createElement('canvas');pic.width=206;pic.height=148;art(pic.getContext('2d'),piece,103,74,0,false,Math.min(1.75,130/piece.artBounds[3]));item.append(pic);item.setAttribute('aria-label',piece.name);item.onclick=()=>pick(piece);$('catalog').append(item);}
+}
+function rewardArt(){for(const k of Object.keys(rewardMeta)){const c=$('reward-'+k).querySelector('canvas').getContext('2d');c.clearRect(0,0,180,100);
+ if(k==='guard'){c.save();c.translate(90,47);wood(c,-25,10,50,9);for(const sign of [-1,1]){c.save();c.translate(sign*43,0);c.rotate(sign*-.62);wood(c,-24,-4,48,9);c.restore();}c.restore();}
+ else art(c,rewardPieces[k],90,k==='plank'?50:47,0,false,.8);
+ }}
+function refreshAtlas(){catalog();refreshPreview();if(!$('choice').hidden)showChoice(choiceTarget);}
+for(const p of pieces)if(p.sprite){p.sprite.onload=()=>{const i=pieces.indexOf(p),pic=$('catalog').children[i]?.querySelector('canvas');if(pic){const c=pic.getContext('2d');c.clearRect(0,0,pic.width,pic.height);art(c,p,103,74,0,false,Math.min(1.75,130/p.artBounds[3]))}if(previewPiece()===p){refreshPreview();if(!$('choice').hidden)showChoice(choiceTarget)}};p.sprite.src='./assets/'+p.kind+'.webp';}
+if(atlas.complete)refreshAtlas();else atlas.onload=refreshAtlas;
+rewardArt();
+$('backstep').onclick=()=>{if(!free||!undo)return;checkpoint=undo;undo=null;restoreCheckpoint();phase='aim';dropBody=null;impact=false;dropIsBonus=false;placingReward=null;rewardMenuOpen=false;stableTime=0;angle=0;aim=210;rocking=false;effects=[];cancelPower();message('已回到上次穩定狀態')};
+function speaker(){let on=$('sound').checked;$('audio').innerHTML='<svg viewBox="0 0 24 24" width="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 9h4l5-4v14l-5-4H3z"/><path d="'+(on?'M16 8q4 4 0 8M19 5q7 7 0 14':'M16 9l6 6m0-6-6 6')+'"/></svg>';$('audio').setAttribute('aria-pressed',on)}
+$('audio').onclick=()=>{$('sound').checked=!$('sound').checked;speaker();if($('sound').checked)unlockAudio();else if(ac)ac.suspend()};
+for(let i=0;i<15;i++){let p=document.createElement('i');p.style.cssText='left:'+((i*37)%110)+'%;animation-delay:-'+i*1.71+'s;animation-duration:'+(9+i%6)+'s';$('petals').append(p)}
+speaker();restart();frame=requestAnimationFrame(animate);
+
+// Round 4.3: serialize the original game state, never simulate a second world on observers.
+const wireTypes=[...pieces,rewardPieces.plank,boardCap,boardStem,archCap,archLeg];
+const typeId=t=>wireTypes.indexOf(t);
+const idOf=b=>{if(!b)return 0;if(!b._nid)b._nid=++netSeq;return b._nid;};
+const vals=()=>({players,player,lastPlayer,score,successfulDrops,goalHeight,selectedGoal,goalReached,goalHold,goalCount,goalProgress,clearedGoals,guardActive,placingReward,dropIsBonus,phase,camera,viewGoal,lead,trail,aim,angle,pendingTime,stableTime,impact,contactSoundPlayed,rocking,timeScale,contactAge,overTime});
+function encodeCheckpoint(c){
+ if(!c)return null;
+ return {...c,pieces:c.pieces.map(v=>({...v,type:typeId(v.type)})),nowPiece:typeId(c.nowPiece),nextPiece:typeId(c.nextPiece),bag:c.bag.map(typeId)};
+}
+function decodeCheckpoint(c){
+ if(!c)return null;
+ return {...c,pieces:c.pieces.map(v=>({...v,type:wireTypes[v.type]})),nowPiece:wireTypes[c.nowPiece],nextPiece:wireTypes[c.nextPiece],bag:c.bag.map(i=>wireTypes[i])};
+}
+function exportState(){
+ const list=bodies.slice(1),tokens=new Map();
+ const rows=list.map(b=>{if(b.structureId&&!tokens.has(b.structureId))tokens.set(b.structureId,idOf(b));return [idOf(b),typeId(b.type),b.x,b.y,b.angle,b.vx,b.vy,b.w,b.counted?1:0,b.bonus?1:0,b.structureId?tokens.get(b.structureId):0];});
+ return {...vals(),rows,bonds:bonds.map(p=>p.map(idOf)),links:structureLinks.map(p=>p.map(idOf)),support:list.filter(b=>lastSupport.has(b)).map(idOf),dropId:idOf(dropBody),lives:lives.slice(),rewards:rewards.map(r=>r.slice()),earned:[...earned],now:typeId(nowPiece),next:typeId(nextPiece),bag:bag.map(typeId),checkpoint:encodeCheckpoint(checkpoint),effects:effects.map(e=>({...e})),sounds:netSounds.slice(),soundSeq:netSoundSeq,idSeq:netSeq,notice:$('notice').textContent,noticeKind:$('notice').className.replace('notice ','')};
+}
+function validateState(s){
+ return s&&[2,3,4].includes(s.players)&&Number.isInteger(s.player)&&s.player>=0&&s.player<s.players&&['aim','fall','resolve','won','over'].includes(s.phase)&&Array.isArray(s.rows)&&s.rows.length<=163&&s.rows.every(b=>Array.isArray(b)&&b.length===11&&b.every(Number.isFinite)&&b[0]>0&&wireTypes[b[1]])&&new Set(s.rows.map(b=>b[0])).size===s.rows.length&&pieces[s.now]&&pieces[s.next]&&Array.isArray(s.bag)&&s.bag.every(i=>pieces[i])&&Array.isArray(s.bonds)&&Array.isArray(s.links)&&Array.isArray(s.lives)&&s.lives.length===s.players&&Array.isArray(s.rewards)&&s.rewards.length===s.players&&['camera','lead','trail','viewGoal','aim','angle','goalHeight','goalProgress','goalHold','goalCount','score','idSeq','soundSeq'].every(k=>Number.isFinite(s[k]));
+}
+function loadState(s,observer=false,preview=null){
+ if(!validateState(s))throw Error('遊戲資料不完整');
+ const was=phase,prevPlayer=player,prevReward=placingReward,oldPaw=pawTarget?._nid,oldHover=hoverBody?._nid,prior=new Map(bodies.slice(1).map(b=>[b._nid,b]));
+ if(!observer||player!==s.player||s.phase==='over'||s.phase==='won'){
+  if(powerMode||gesture)clearGesture();powerMode=null;pawTarget=null;hoverBody=null;directPaw=false;rewardMenuOpen=false;
+ }
+ netApplying=true;
+ try{
+ ({players,player,lastPlayer,score,successfulDrops,goalHeight,selectedGoal,goalReached,goalHold,goalCount,goalProgress,clearedGoals,guardActive,placingReward,dropIsBonus,phase,camera,viewGoal,lead,trail,aim,angle,pendingTime,stableTime,impact,contactSoundPlayed,rocking,timeScale,contactAge,overTime}=s);
+ nowPiece=wireTypes[s.now];nextPiece=wireTypes[s.next];bag=s.bag.map(i=>wireTypes[i]);lives=s.lives.slice();rewards=s.rewards.map(r=>r.slice());earned=new Set(s.earned);
+ if(!base){bodies=[];setBase();}else setRamps();
+ const ids=new Map(),tokens=new Map();
+ bodies=[base,...s.rows.map(([id,k,x,y,a,vx,vy,w,counted,bonus,structure])=>{
+  let b=observer?prior.get(id):null;
+  if(!b||b.type!==wireTypes[k])b=pieceBody(wireTypes[k],x,y,a);
+  Object.assign(b,{_nid:id,x,y,angle:a,vx,vy,w,counted:!!counted,bonus:!!bonus,group:null});
+  if(structure){if(!tokens.has(structure))tokens.set(structure,{});b.structureId=tokens.get(structure);}else b.structureId=null;
+  ids.set(id,b);b.update();return b;
+ })];
+ const refs=a=>a.map(p=>p.map(i=>ids.get(i))).filter(p=>p.every(Boolean));
+ bonds=refs(s.bonds);structureLinks=refs(s.links);const links=[...bonds,...structureLinks],unseen=new Set(bodies.slice(1));
+ while(unseen.size){const a=unseen.values().next().value,part=[a];unseen.delete(a);for(let i=0;i<part.length;i++)for(const [u,v] of links){const q=u===part[i]?v:v===part[i]?u:null;if(q&&unseen.delete(q))part.push(q);}if(part.length>1)joinGroup(part);}
+ dropBody=ids.get(s.dropId)||null;lastSupport=new Set([base,...s.support.map(i=>ids.get(i)).filter(Boolean)]);
+ netSeq=s.idSeq;netSoundSeq=s.soundSeq;netSounds=s.sounds||[];
+ if(!observer){checkpoint=decodeCheckpoint(s.checkpoint);iceContactTime.clear();acc=0;}
+ effects=s.effects||[];
+ if(observer&&powerMode){pawTarget=ids.get(oldPaw)||null;hoverBody=ids.get(oldHover)||null;if(oldPaw&&!pawTarget&&directPaw){powerMode=null;directPaw=false;clearGesture();}}
+ if(observer&&preview&&phase==='aim'&&s.player===prevPlayer&&s.placingReward===prevReward){aim=preview.x;angle=preview.a;}
+ if(!powerMode)message(s.notice||'',s.noticeKind||'');
+ $('goalCountdown').hidden=!goalCount;$('countNum').textContent=goalCount||3;$('goalCountdown').style.setProperty('--remaining',Math.max(0,1-goalHold/3)*360+'deg');
+ const ui=JSON.stringify([players,player,score,nowPiece.name,nextPiece.name,placingReward,phase,lives,rewards,guardActive,goalCount,goalProgress,goalHeight,bodies.length,powerMode]);
+ if(!observer||netUiKey!==ui){netUiKey=ui;updateUI();}else updateAngle();
+ if(terminal()){
+  $('gameOver').hidden=false;$('overTitle').textContent=phase==='won'?'通關成功！':'喵！倒了！';
+  $('overText').textContent=phase==='won'?'全隊合作成功！ 堆疊 '+score+' 個物件。':'成功堆疊 '+score+' 個 · '+(lives.some(Boolean)?'選擇救援，繼續一起挑戰！':'救援次數已用完');
+  $('continueGame').hidden=phase!=='won';
+  const key=phase+':'+lives.join(',');const choices=$('rescueChoices');
+  if(choices.dataset.netKey!==key){choices.dataset.netKey=key;choices.replaceChildren();if(phase==='over')lives.forEach((v,i)=>{if(v){const b=document.createElement('button');b.textContent='玩家 '+(i+1)+' 救援 ♥';b.dataset.player=i;b.onclick=()=>rescue(i);choices.append(b);}});}
+ }else{$('gameOver').hidden=true;$('rescueChoices').dataset.netKey='';}
+ if(observer&&was!=='won'&&phase==='won')celebrate();
+ }finally{netApplying=false;netDisable();}
+}
+function enterOnline(n,goal,s=null){
+ netApplying=true;try{
+  netMode=true;free=false;players=n;selectedGoal=goal;netUiKey='';netSeq=0;netSoundSeq=0;netSounds=[];
+  playing=true;unlockAudio();panel();$('home').hidden=true;$('play').hidden=false;document.body.classList.add('network-play');
+  restart();fitStage();if(s)loadState(s,!netHost());draw();
+ }finally{netApplying=false;netDisable();}
+}
+function exitOnline(){netApplying=true;try{netMode=false;document.body.classList.remove('network-play');home();$('reset').disabled=$('again').disabled=$('continueGame').disabled=false;for(const id of ['pawLeft','pawRight','reward-guard','reward-plank','reward-tee','reward-arch'])$(id).disabled=false;}finally{netApplying=false;}}
+function executeRemote(kind,a){
+ netApplying=true;
+ try{
+ if(kind==='aim'||kind==='drop'){
+  if(phase!=='aim'||powerMode||goalCount||!Number.isFinite(a.x)||!Number.isFinite(a.a))return false;
+  aim=clamp(a.x,50,370);angle=Math.atan2(Math.sin(a.a),Math.cos(a.a));updateAngle();if(kind==='drop')drop();return true;
+ }
+ if(kind==='rescue'){if(phase==='over'&&lives[a.i]){rescue(a.i);return true;}return false;}
+ if(terminal()||goalCount)return false;
+ if(kind==='reward'){if(!Object.hasOwn(rewardMeta,a.key)||phase!=='aim'||!ownedRewards().includes(a.key))return false;chooseReward(a.key);return true;}
+ const b=bodies.find(b=>b._nid===a.id&&b!==base);if(!b)return false;
+ if(kind==='ice'){
+  const other=bodies.find(b=>b._nid===a.other&&b!==base);if(!other||(a.directional?!canPair(b,other):iceSupport(b)!==other))return false;
+  powerMode='ice';weld(b,other);return true;
+ }
+ if(kind==='blast'){powerMode='blast';detonate(b);return true;}
+ if(kind==='paw'&&[-1,1].includes(a.dir)&&Number.isFinite(a.strength)){powerMode='paw';pawTarget=b;pushPaw(a.dir,clamp(a.strength,1,102),!!a.repeat);powerMode=null;pawTarget=null;updateUI();return true;}
+ return false;
+ }finally{netApplying=false;netDisable();}
+}
+globalThis.NekoGame43={enter:enterOnline,exit:exitOnline,export:exportState,load:loadState,valid:validateState,execute:executeRemote,
+ state:()=>({player,phase,goal:goalHeight,selectedGoal,players,aim,angle}),sound:(t,n)=>sound(t,n),ui:()=>{updateUI();netDisable();},panel:()=>{clearGesture();panel();},
+ lobby:()=>{panel('onlineLobby');unlockAudio();},reset:()=>{netApplying=true;try{restart();}finally{netApplying=false;netDisable();}}
+};
+$('online').onclick=()=>{panel('onlineLobby');unlockAudio();bridge()?.open();};
+const footer=document.querySelector('footer');
+footer.addEventListener('touchstart',e=>{if(!e.target.closest('button')||e.touches.length>1)e.preventDefault();},{passive:false});
+for(const ev of ['gesturestart','gesturechange','gestureend'])footer.addEventListener(ev,e=>e.preventDefault(),{passive:false});
+
+
+})();
