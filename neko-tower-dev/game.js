@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 3.1';
+const BUILD='V0.9.1 · Round 3.2';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
@@ -151,14 +151,29 @@ function highest(){
  for(const b of bodies)if(!b.static&&rootOf(b)!==airborne&&b.maxY<FLOOR+120)h=Math.min(h,b.minY);
  return h;
 }
-function followTower(dt,settled,allSupported,support){
- // Hold the exact view during free fall, a bounce or a glancing contact.
+// Physics can approve a new elevation, but an intermittent contact cannot
+// pause or restart a pan. Reset all three stages together on a scene change.
+let viewGoal=0,lead=0,trail=0,skyTime=0;
+function resetView(){viewGoal=lead=trail=camera}
+function followTower(settled,allSupported,support){
  if(!settled||!allSupported)return;
  if(phase==='fall'&&(!dropBody||!contactSoundPlayed||!support.has(dropBody)))return;
  if((phase==='fall'||phase==='resolve')&&stableTime<.08)return;
- const target=Math.min(0,highest()-205),delta=target-camera;
- if(Math.abs(delta)>.05)camera+=delta*Math.min(1,dt*5);
- else if(target===0)camera=0;
+ const target=Math.min(0,highest()-205);
+ if(target===0||Math.abs(target-viewGoal)>1.2)viewGoal=target;
+}
+function advanceCamera(dt){
+ if(!dt||terminal()||(phase==='fall'&&!contactSoundPlayed))return;
+ if(camera===viewGoal&&lead===camera&&trail===camera)return;
+ // Closed-form update of three cascaded dampers on the display clock.
+ // A change of destination preserves position, velocity and acceleration.
+ const u=12*dt,q=Math.exp(-u),a=lead-viewGoal,b=trail-viewGoal,c=camera-viewGoal;
+ lead=viewGoal+a*q;
+ trail=viewGoal+(b+a*u)*q;
+ camera=viewGoal+(c+b*u+a*u*u*.5)*q;
+ if(Math.max(Math.abs(camera-viewGoal),Math.abs(lead-viewGoal),Math.abs(trail-viewGoal))<.01){
+  camera=viewGoal;resetView();
+ }
 }
 function pointY(){return Math.min(camera+115-extra*.68,highest()-78);}
 function setBase(){
@@ -347,7 +362,7 @@ function breakBonds(dead){
  for(let b of dead)b.group=null;
 }
 function restart(){clearGesture();undo=null;
- stopHold();score=0;successfulDrops=0;goalHeight=selectedGoal;lives=Array(players).fill(true);goalReached=false;clearCountdown();goalProgress=0;clearedGoals=0;checkpoint=null;lastSupport=new Set();guardActive=false;ramps=[];earned=new Set();rewards=Array.from({length:players},()=>[]);placingReward=null;structureLinks=[];dropIsBonus=false;rewardMenuOpen=false;fastMilestones=$('fastMilestones').checked;player=0;lastPlayer=0;angle=0;aim=210;phase='aim';camera=0;pendingTime=0;stableTime=0;overTime=0;acc=0;bag=[];bodies=[];setBase();
+ stopHold();score=0;successfulDrops=0;goalHeight=selectedGoal;lives=Array(players).fill(true);goalReached=false;clearCountdown();goalProgress=0;clearedGoals=0;checkpoint=null;lastSupport=new Set();guardActive=false;ramps=[];earned=new Set();rewards=Array.from({length:players},()=>[]);placingReward=null;structureLinks=[];dropIsBonus=false;rewardMenuOpen=false;fastMilestones=$('fastMilestones').checked;player=0;lastPlayer=0;angle=0;aim=210;phase='aim';camera=0;resetView();skyTime=0;pendingTime=0;stableTime=0;overTime=0;acc=0;bag=[];bodies=[];setBase();
  powerMode=null;directPaw=false;pawTarget=null;bonds=[];iceContactTime.clear();powerHint='';hintTime=0;hoverBody=null;impact=false;contactSoundPlayed=false;rocking=false;timeScale=1;effects=[];contactAge=10;dropBody=null;dragging=false;
  nowPiece=pieces[0];nextPiece=randPiece();$('gameOver').hidden=true;message('選好落點，開始疊！');updateUI();saveCheckpoint();
 }
@@ -370,7 +385,7 @@ function drop(){
   dropBody=pieceBody(piece,aim,y,angle);
   dropBody.counted=false;dropBody.bonus=!!reward;bodies.push(dropBody);
  }
- placingReward=null;rewardMenuOpen=false;phase='fall';pendingTime=0;stableTime=0;impact=false;contactSoundPlayed=false;contactAge=10;rocking=false;
+ placingReward=null;rewardMenuOpen=false;phase='fall';resetView();pendingTime=0;stableTime=0;impact=false;contactSoundPlayed=false;contactAge=10;rocking=false;
  message('小心平衡…');updateUI();
 }
 function next(){
@@ -400,7 +415,7 @@ function restoreCheckpoint(){
  for(const p of c.pieces){const b=pieceBody(p.type,p.x,p.y,p.angle);b.counted=p.counted;b.bonus=p.bonus;if(p.structure!==null){if(!ids.has(p.structure))ids.set(p.structure,{});b.structureId=ids.get(p.structure);}bodies.push(b);}
  const list=bodies.slice(1);bonds=c.bonds.map(pair=>pair.map(i=>list[i])).filter(pair=>pair.every(Boolean));structureLinks=c.links.map(pair=>pair.map(i=>list[i])).filter(pair=>pair.every(Boolean));const links=[...bonds,...structureLinks],unseen=new Set(list);
  while(unseen.size){const a=unseen.values().next().value,part=[a];unseen.delete(a);for(let i=0;i<part.length;i++)for(const [b,d] of links){const other=b===part[i]?d:d===part[i]?b:null;if(other&&unseen.delete(other))part.push(other);}joinGroup(part);}
- score=c.score;successfulDrops=c.successfulDrops;earned=new Set(c.earned);rewards=c.rewards.map(r=>r.slice());player=c.player;nowPiece=c.nowPiece;nextPiece=c.nextPiece;bag=c.bag.slice();camera=c.camera;
+ score=c.score;successfulDrops=c.successfulDrops;earned=new Set(c.earned);rewards=c.rewards.map(r=>r.slice());player=c.player;nowPiece=c.nowPiece;nextPiece=c.nextPiece;bag=c.bag.slice();camera=c.camera;resetView();
 }
 function rescue(i){
  if(phase!=='over'||!lives[i])return;stopHold();iceContactTime.clear();lives[i]=false;
@@ -518,7 +533,7 @@ function tick(dt){
   }
  }else if(rocking&&!powerMode)message('小心！上一回合尚未完全穩定','danger');
  if(!free)evaluateGoal(dt,settled,support);
- followTower(dt,settled,allSupported,support);
+ followTower(settled,allSupported,support);
 }
 let extra=0;
 function fitStage(){
@@ -536,14 +551,39 @@ const scenery=(()=>{
  bg.setAttribute('aria-hidden','true');bg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
  canvas.before(bg);
  const images={};let ready=0,last=-1;
- for(const name of ['clouds','fuji','village','sakura']){
+ for(const name of ['fuji','village','sakura']){
   const img=images[name]=new Image();img.onload=()=>ready++;img.src='./assets/'+name+'.webp';
  }
  const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+ const sheet=new Image();sheet.src='./assets/clouds32.webp';
+ const heights=[116,45,100,114,87,136,82,135];
+ const forms=[4,0,6,2,5,1,3,7,0,4,2,6,3,1,7,5,6,0,3];
+ const xs=[296,27,237,88,315,8,244,52,137,301,18,212,332,81,13,283,74,293];
+ const widths=[87,81,110,74,67,133,97,70,76,85,96,115,73,128,75,64,112];
+ const offset=[0,-11,21,-4,-20,14,3,-16,18,-22,8];
+ function paintClouds(d,height){
+  if(!sheet.naturalWidth)return;
+  const drift=.58*d,mid=height*.5,peak=height*850/1402+.70*d;
+  const first=Math.max(0,Math.floor((drift-height-160)/140)),end=Math.ceil((drift+500)/140);
+  ctx.save();
+  for(let i=first;i<=end;i++){
+   const id=forms[i%forms.length],sh=heights[id],w=widths[i%widths.length],h=w*sh/252;
+   const band=300+drift-140*i+offset[i%offset.length];
+   const y=band+(.035*((i*7)%5-2))*clamp(band-mid,-380,380);
+   if(y>=height||y+h<0||y>=peak)continue;
+   // Wind shifts a silhouette horizontally. Only the lens determines its altitude.
+   const t=skyTime*(.039+.006*(i%6))+i*2.39;
+   const x=xs[i%xs.length]+(39+i%4*6)*Math.sin(t)+8*Math.sin(t*1.7+i);
+   ctx.globalAlpha=(.68+.065*(i%4))*(.55+.45*smooth((y+h-15)/80))*smooth((peak-y-h+18)/48);
+   ctx.drawImage(sheet,id%2*256+2,Math.floor(id/2)*144+4,252,sh,x,y-extra,w,h);
+  }
+  ctx.restore();
+ }
  return function paint(){
-  if(ready!==4)return;
-  const height=H+extra,d=Math.round(Math.max(0,-camera)*4)/4;
+  if(ready!==3)return;
+  const height=H+extra,d=Math.max(0,-camera);
   if(bg.height!==canvas.height||bg.width!==canvas.width){bg.width=canvas.width;bg.height=canvas.height;last=-1}
+  paintClouds(d,height);
   if(d===last)return;last=d;
   
   c.setTransform(2,0,0,2,0,0);
@@ -552,25 +592,6 @@ const scenery=(()=>{
   grad.addColorStop(0,'rgb('+[164-48*deep,226-25*deep,230+9*deep].join(',')+')');
   grad.addColorStop(1,'rgb('+[195-17*deep,240-7*deep,241+10*deep].join(',')+')');
   c.fillStyle=grad;c.fillRect(0,0,W,height);
-  // Place clouds in staggered altitude bands. Each band crosses the centre
-  // at a fixed elevation, so near clouds never catch up with distant ones.
-  const drift=.58*d,mid=height*.5;
-  const xs=[302,16,268,84,356,35,294,-14,93,322,46,256,379,82,15,310,71,354];
-  const widths=[60,76,48,70,82,54,65,87,45,62,77,51,68];
-  const offset=[0,-9,19,-5,-17,15,4,-12,19,-20,7];
-  const first=Math.max(0,Math.floor((drift-height-160)/140));
-  const lastCloud=Math.ceil((drift+500)/140);
-  for(let i=first;i<=lastCloud;i++){
-   const w=widths[i%widths.length],x=xs[i%xs.length];
-   const band=316+drift-140*i+offset[i%offset.length];
-   const y=band+(w-63)*.004*clamp(band-mid,-380,380);
-   const [sx,sy,sw,sh]=i%3?[3,46,148,83]:[991,74,131,76];
-   const h=w*sh/sw;
-   if(y>height||y+h<0)continue;
-   c.globalAlpha=(.77+(w-45)*.005)*(.42+.58*smooth((y+h-25)/60));
-   c.drawImage(images.clouds,sx,sy,sw,sh,x,y,w,h);
-  }
-  c.globalAlpha=1;
   for(const [key,start,speed] of [['fuji',850,.70],['village',950,.85],['sakura',600,1]]){
    const y=height*start/1402+d*speed;
    if(y<height)c.drawImage(images[key],0,y,W,height*(1402-start)/1402+0.5)
@@ -579,8 +600,7 @@ const scenery=(()=>{
 })();
 
 function backdrop(){
- scenery();
- ctx.clearRect(0,-extra,W,H+extra);let t=performance.now()/1000;
+ ctx.clearRect(0,-extra,W,H+extra);scenery();let t=performance.now()/1000;
  const bloom=clamp(1+camera/325,0,1);if(!bloom)return;ctx.save();ctx.globalAlpha=bloom;
  for(let i=0;i<12;i++){let y=(i*73+t*(10+i%4*4))%(540+extra)-10-extra;ctx.save();ctx.translate((i*131+Math.sin(i+t*.45)*22+20)%440,y);ctx.rotate(i+t*.65);ellipse(ctx,0,0,3.9,2.2,'#ffb6acb0');ctx.restore()}
  ctx.restore();
@@ -723,6 +743,7 @@ function animate(ts){
  const target=rocking&&phase!=='over'?params.rockSpeed:1;
  timeScale+=(target-timeScale)*Math.min(1,delta*8);
  acc+=delta*timeScale;while(acc>=1/120){tick(1/120);acc-=1/120;}
+ const visualDt=Math.min(delta,1/30);advanceCamera(visualDt);skyTime+=visualDt;
  if(powerMode)message(powerMessage(),powerMode==='ice'?'ice':powerMode==='paw'?'paw':'target');
  draw();placePawControls();frame=requestAnimationFrame(animate);
 }
