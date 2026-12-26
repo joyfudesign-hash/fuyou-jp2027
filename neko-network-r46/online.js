@@ -1,0 +1,347 @@
+import {firebaseConfig} from './config.js?v=46';
+const $=id=>document.getElementById(id),game=()=>globalThis.NekoGame46;
+const validCode=s=>/^\d{6}$/.test(s||''),key='neko-r46-room',prefix='r46/rooms/';
+let db,auth,ref,set,get,onValue,serverTimestamp,runTransaction,onDisconnect,uid='',online=false,offset=0,busy=false,room='',data=null,packet=null,seat=-1,roster=[],acks={},round=1,generation=0,unsub=null,seq=-1,writing=null,recovering=false,conflict=false,entered=false,starting=false,lastSend=0,lastSignature='',lastTurn='',lastGoal=500;
+let frames=[],painted=null,lastPaint=null,lastAudio=0,queue=[],inFlight=null,sendBusy=false,counter=0,lastInput=0,preview=null,joinAt=0,lastUi='',previewUntil=0,pendingRestart=false,pendingLeave=false,lastPacketAt=0;
+const host=()=>!!data&&data.host===uid;
+const myPlayer=()=>roster.indexOf(seat);
+const now=()=>performance.now();
+const fresh=()=>!!packet&&Date.now()+offset-packet.sent<7500;
+const active=()=>!!packet&&!['lobby','starting'].includes(packet.phase);
+const available=()=>!!(room&&entered&&online&&!recovering&&!conflict&&active()&&(host()||fresh()));
+const actor=()=>host()?roster[game().state().player]:packet?.actor;
+const myTurn=()=>actor()===seat&&seat>=0;
+let presenceBusy=false,presencePending=false,lastPresence=0,presenceSig='',disconnectHook=null,wireTurn=-1,waitSince=0,waitActor=-1;
+const presenceRecord=i=>data?.presence?.[i];
+const presenceAlive=i=>{const p=presenceRecord(i);return !!(p&&p.visible===true&&Number.isFinite(p.at)&&Date.now()+offset-p.at<6500);};
+function clockReady(serial){
+ if(!host()||!available())return false;
+ const i=actor();
+ if(i===seat)return !document.hidden&&(game().viewReady()||game().state().clockRunning);
+ const p=presenceRecord(i);
+ return presenceAlive(i)&&p.ready===true&&p.turn===serial&&p.gen===generation;
+}
+function canSkip(){
+ if(!host()||!available()||game().state().phase!=='aim'||game().state().goalCount||actor()===seat)return false;
+ const i=actor();if(waitActor!==i){waitActor=i;waitSince=0;}
+ if(presenceAlive(i)){waitSince=0;return false;}
+ if(!waitSince)waitSince=Date.now();
+ return Date.now()-waitSince>=20000;
+}
+async function presence(force=false){
+ if(!room||!entered||!online||seat<0)return;
+ if(presenceBusy){presencePending=presencePending||force;return;}
+ const me=game().state(),turn=host()?me.turnSerial:wireTurn;
+ const ready=!!(!document.hidden&&me.turnSerial===turn&&(game().viewReady()||(myTurn()&&me.clockRunning)));
+ const sig=[turn,generation,ready,!document.hidden].join(':');
+ if(!force&&sig===presenceSig&&Date.now()-lastPresence<2000)return;
+ const id=room,i=seat,gen=generation;presenceBusy=true;presenceSig=sig;lastPresence=Date.now();
+ try{
+  if(!disconnectHook&&onDisconnect){const hook=onDisconnect(rr(id,'/presence/'+i));await hook.set({at:serverTimestamp(),ready:false,visible:false,turn:-1,gen});if(room!==id){try{await hook.cancel()}catch{}return;}disconnectHook=hook;}
+  if(room===id)await set(rr(id,'/presence/'+i),{at:serverTimestamp(),ready,visible:!document.hidden,turn,gen});
+ }catch{presenceSig='';}
+ finally{presenceBusy=false;if(presencePending){presencePending=false;void presence(true);}}
+}
+
+const canAct=()=>available()&&actor()===seat&&!['over','won'].includes(host()?game().state().phase:packet.phase)&&(host()||!!painted&&painted.player===myPlayer()&&!['over','won'].includes(painted.phase)&&!queue.some(c=>c.kind==='drop'||c.kind==='rescue')&&!['drop','rescue'].includes(inFlight?.kind));
+const canRescue=i=>available()&&myPlayer()===i&&(host()?game().state().phase:packet.phase)==='over'&&!queue.length&&!inFlight;
+const status=t=>{$('netStatus').textContent=t};
+const err=e=>status('操作未完成，'+(e?.message||e));
+const rr=(id=room,suffix='')=>ref(db,prefix+id+suffix);
+const slots=v=>Object.keys(v?.seats||{}).map(Number).filter(i=>Number.isInteger(i)&&i>=0&&i<=3&&typeof v.seats[i]==='string').sort((a,b)=>a-b);
+const findSeat=v=>slots(v).find(i=>v.seats[i]===uid)??-1;
+const saved=()=>{try{return JSON.parse(localStorage.getItem(key)||'null')}catch{return null}};
+const remember=()=>{try{localStorage.setItem(key,JSON.stringify({id:room,uid}))}catch{}};
+const forget=()=>{try{localStorage.removeItem(key)}catch{}};
+const emptyEnvelope=()=>({roster:[],acks:{},gen:0,goal:lastGoal,game:null});
+function parse(p){
+ if(!p||!Number.isInteger(p.seq)||!Number.isInteger(p.round)||!Number.isFinite(p.sent)||!['lobby','starting','aim','fall','resolve','over','won'].includes(p.phase)||![-1,0,1,2,3].includes(p.actor))throw Error('房間版本不符');
+ const q=JSON.parse(p.payload);
+ if(!q||!Array.isArray(q.roster)||!q.acks||!Number.isInteger(q.gen))throw Error('房間狀態不完整');
+ if(!['lobby','starting'].includes(p.phase)){
+  if(!game().valid(q.game)||q.game.phase!==p.phase||q.roster.length!==q.game.players||new Set(q.roster).size!==q.roster.length||!q.roster.every(x=>[0,1,2,3].includes(x))||p.actor!==(p.phase==='over'||p.phase==='won'?-1:q.roster[q.game.player]))throw Error('遊戲狀態不完整');
+ }
+ return q;
+}
+const validAvatar=a=>Number.isInteger(a)&&a>=0&&a<10;
+const avatarAt=(v,i)=>v?.avatars?.[i];
+const avatarReady=v=>{const ids=slots(v).map(i=>avatarAt(v,i));return ids.every(validAvatar)&&new Set(ids).size===ids.length;};
+const avatarUrl=a=>'./assets/avatar-'+a+'.png';
+const usedAvatars=()=>new Set(slots(data).filter(i=>i!==seat).map(i=>avatarAt(data,i)).filter(validAvatar));
+let avatarPicking=false,avatarBusy=false,avatarRetry=0;
+function preferredAvatar(){try{const a=localStorage.getItem('neko-avatar');return a!==null&&validAvatar(+a)?+a:null}catch{return null}}
+async function chooseAvatar(a,automatic=false){
+ if(avatarBusy||!online||!room||seat<0||packet?.phase!=='lobby'||!validAvatar(a)||usedAvatars().has(a))return;
+ const id=room,i=seat;avatarBusy=true;ui();
+ try{await set(rr(id,'/avatars/'+i),a);if(room!==id)return;
+  if(!automatic){try{localStorage.setItem('neko-avatar',String(a))}catch{}avatarPicking=false;status('房間已就緒');}
+ }catch(e){if(room===id){if(!automatic)status('此頭像可能已被選走，請再試一次');avatarRetry=Date.now()+600;}}
+ finally{avatarBusy=false;if(room===id){lastUi='';ui();}}
+}
+function ensureAvatar(){
+ if(avatarBusy||!online||!room||seat<0||packet?.phase!=='lobby'||validAvatar(avatarAt(data,seat))&&!usedAvatars().has(avatarAt(data,seat))||Date.now()<avatarRetry)return;
+ const used=usedAvatars(),preferred=preferredAvatar(),a=validAvatar(preferred)&&!used.has(preferred)?preferred:Array.from({length:10},(_,i)=>i).find(i=>!used.has(i));
+ if(validAvatar(a))void chooseAvatar(a,true);
+}
+const seatColors=['#64ac96','#e2af64','#df8fa4','#85a7d4'];
+function ui(){
+ const inRoom=!!room,waiting=inRoom&&!entered,ss=slots(data);
+ $('netEntry').hidden=inRoom;$('netWaiting').hidden=!waiting;
+ $('netCreate').disabled=!online||!uid||busy||inRoom;$('netJoin').disabled=$('netCreate').disabled;
+ $('netRoomCode').textContent=room;
+ $('netStart').hidden=!host();$('netStart').disabled=!online||busy||starting||avatarBusy||ss.length<2||!avatarReady(data)||packet?.phase!=='lobby';
+ $('avatarPicker').hidden=!waiting||!avatarPicking||packet?.phase!=='lobby';
+ $('netLeave').disabled=busy||starting;
+ const sig=JSON.stringify([ss,seat,host(),ss.map(i=>avatarAt(data,i)),avatarPicking,avatarBusy,packet?.phase]);
+ if(lastUi!==sig){
+  lastUi=sig;$('netSeats').replaceChildren();
+  for(let i=0;i<4;i++){
+   const box=document.createElement('div');box.className='seat'+(ss.includes(i)?' filled':'');
+   const own=i===seat&&ss.includes(i)&&packet?.phase==='lobby';const c=document.createElement(own?'button':'div');c.className='avatar';box.style.setProperty('--seat',seatColors[Math.max(0,ss.indexOf(i))]);
+   c.innerHTML=ss.includes(i)&&validAvatar(avatarAt(data,i))?'<img src="'+avatarUrl(avatarAt(data,i))+'" alt="玩家頭像">':ss.includes(i)?'<svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="16" r="9" fill="currentColor"/><path d="M8 39c0-10 7-15 16-15s16 5 16 15q-16 9-32 0" fill="currentColor"/></svg>':'<svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 15v18M15 24h18" stroke="currentColor" stroke-width="4" stroke-linecap="round"/></svg>';
+   if(own){c.setAttribute('aria-label','選擇自己的頭像');c.onclick=()=>{avatarPicking=!avatarPicking;ui();};}
+   const label=document.createElement('div');label.textContent=ss.includes(i)?(i===0?'主揪':'玩家 '+(ss.indexOf(i)+1))+(i===seat?'（你）':''):'空位';box.append(c,label);$('netSeats').append(box);
+  }
+  $('avatarOptions').replaceChildren();if(avatarPicking){const used=usedAvatars();for(let a=0;a<10;a++){const b=document.createElement('button');b.innerHTML='<img src="'+avatarUrl(a)+'" alt="頭像 '+(a+1)+'">';b.disabled=avatarBusy||used.has(a);b.classList.toggle('selected',avatarAt(data,seat)===a);b.onclick=()=>void chooseAvatar(a);$('avatarOptions').append(b);}}
+ }
+ $('netWaitingText').textContent=ss.length+' / 4 人 · '+(packet?.phase==='starting'?'正在開局…':host()?'至少兩人即可開始':'等待主揪開始');
+ if(entered)game().ui();else if(waiting)queueMicrotask(ensureAvatar);
+}
+function clearInputs(){queue=[];inFlight=null;counter=0;preview=null;previewUntil=0;sendBusy=false;lastInput=0;}
+function resetSession(){
+ if(disconnectHook){void disconnectHook.cancel().catch(()=>{});disconnectHook=null;}presenceSig='';lastPresence=0;wireTurn=-1;waitSince=0;waitActor=-1;presencePending=false;
+ if(unsub)unsub();unsub=null;room='';data=packet=null;seat=-1;roster=[];acks={};round=1;generation=0;seq=-1;writing=null;recovering=conflict=entered=starting=false;frames=[];painted=lastPaint=null;lastAudio=0;lastSignature='';lastTurn='';lastSend=0;lastPacketAt=0;pendingRestart=pendingLeave=false;clearInputs();lastUi='';avatarPicking=false;avatarRetry=0;
+}
+function enter(q){
+ if(!q.game||roster.indexOf(seat)<0){status('這局已開始，請等待下一個房間。');return;}
+ entered=true;lastAudio=q.game.soundSeq;painted=q.game;frames=[];lastPaint=null;
+ game().enter(q.game.players,q.game.selectedGoal,q.game);wireTurn=q.game.turnSerial;ui();void presence(true);
+}
+function mount(id,v){
+ resetSession();room=id;remember();game().lobby();receive(v,true);
+ const target=id;unsub=onValue(rr(id),snap=>{if(room===target)receive(snap.val())},e=>{if(room===target){if(/permission.denied/i.test(e.code||e.message)){detach();status('房間已關閉，請重新加入。');}else{recovering=true;err(e);ui()}}});
+}
+function receive(v,initial=false){
+ if(!v||findSeat(v)<0||!v.state){if(room){status('房間已關閉或身分不符');detach();}return;}
+ const p=v.state;let q;try{q=parse(p)}catch(e){err(e);return;}
+ data=v;seat=findSeat(v);
+ if(p.seq<seq)return;
+ if(p.seq===seq&&!initial){if(!entered)ui();return;}
+ if(host()&&entered&&!recovering&&!initial&&p.seq!==writing?.n&&p.seq>seq){conflict=true;game().ui();return;}
+ const old=packet,oldGen=generation,oldRound=round;const gap=now()-lastPacketAt;lastPacketAt=now();
+ packet=p;seq=p.seq;round=p.round;generation=q.gen;roster=q.roster;acks=q.acks;wireTurn=q.game?.turnSerial??-1;
+ if(oldRound!==round||oldGen!==generation){waitSince=0;waitActor=-1;clearInputs();if(oldGen!==generation){frames=[];lastPaint=null;}}
+ counter=Math.max(counter,acks[seat]||0,data.input?.[seat]?.round===round?data.input[seat].n:0);
+ if(p.phase==='lobby'){status('房間已就緒');ui();return;}
+ if(p.phase==='starting'){status('正在開局…');ui();if(host())void finishStart();return;}
+ if(!entered){enter(q);if(!entered)return;}
+ else if(!host()){
+  // Do not play on reception: the displayed physics intentionally trails by 140 ms.
+  if(inFlight&&(acks[seat]||0)>=inFlight.n){inFlight=null;if(!queue.some(c=>c.kind==='aim'||c.kind==='drop'))previewUntil=now()+150;}
+ }
+ if(!host()){
+  const queued=data.input?.[seat];if(!inFlight&&queued?.round===round&&queued.n>(acks[seat]||0)&&(p.actor===seat||p.phase==='over')){
+   try{const args=JSON.parse(queued.args);inFlight={...queued,args};if(['aim','drop'].includes(queued.kind))preview={x:args.x,a:args.a};}catch{}
+  }
+  const at=now();if(frames.length&&frames.at(-1).s.stageIndex!==q.game.stageIndex){frames=[];lastPaint=null;}if(frames.length&&at-frames.at(-1).at>240){frames=[{s:frames.at(-1).s,at:at-100}];}
+  frames.push({s:q.game,at,audioFresh:gap<2800&&Date.now()+offset-p.sent<1500});if(frames.length>12)frames.shift();
+ }else if(initial){lastSignature='';lastTurn=turnKey(q.game);lastSend=now();}
+ if(!old||old.phase!==p.phase||old.actor!==p.actor||old.round!==p.round||!entered){ui();void presence(true);}
+}
+function turnKey(s){return s.turnSerial+':'+s.player+':'+(['over','won'].includes(s.phase)?s.phase:'live');}
+function render(ts){
+ if(!entered||host()||!frames.length)return;
+ const t=ts-140;while(frames.length>1&&frames[1].at<=t)frames.shift();
+ const a=frames[0],b=frames[1];let s=a.s;
+ if(b&&t>a.at){
+  const f=Math.max(0,Math.min(1,(t-a.at)/(b.at-a.at))),mix=(x,y)=>x+(y-x)*f,norm=v=>Math.atan2(Math.sin(v),Math.cos(v)),map=new Map(a.s.rows.map(r=>[r[0],r]));
+  s={...b.s,camera:mix(a.s.camera,b.s.camera),aim:mix(a.s.aim,b.s.aim),angle:a.s.angle+norm(b.s.angle-a.s.angle)*f,rows:b.s.rows.map(r=>{const q=map.get(r[0]);if(!q)return r;return [r[0],r[1],mix(q[2],r[2]),mix(q[3],r[3]),q[4]+norm(r[4]-q[4])*f,...r.slice(5)];})};
+ }
+ if(previewUntil&&ts>=previewUntil&&!inFlight&&!queue.some(c=>c.kind==='aim'||c.kind==='drop')){preview=null;previewUntil=0;lastPaint=null;}
+ if(s!==lastPaint||preview){
+  lastPaint=s;painted=s;game().load(s,true,preview);
+ }
+ // Discrete audio event time agrees with the rendered snapshot, not newer interpolated metadata.
+ if(t>=a.at&&a.s.soundSeq>lastAudio){
+  for(const [id,kind,n,bodyId,flat] of a.s.sounds||[])if(id>lastAudio&&a.audioFresh)game().sound(kind,n,bodyId,flat);
+  lastAudio=Math.max(lastAudio,a.s.soundSeq);
+ }
+ const sample=b&&t>a.at?b:a,elapsed=Math.max(0,t-sample.at)/1000;
+ const remaining=s.clockRunning&&available()?Math.max(0,s.clock-Math.min(1.15,elapsed)):s.clock;
+ game().setClock(remaining,s.clockRunning&&available(),s.clockWaiting&&available());
+ // Keep UI status correct when a host goes offline and heartbeats stop.
+ if(Math.floor(ts/500)!==Math.floor((ts-17)/500))game().ui();
+ void presence();flush(ts);
+}
+async function getMember(id){
+ const v=(await get(rr(id))).val();if(!v||findSeat(v)<0)throw Error('無法進入房間');parse(v.state);return v;
+}
+function newPacket(phase,q,r,actorId,n){return {seq:n,round:r,actor:actorId,phase,payload:JSON.stringify(q),sent:serverTimestamp()};}
+async function transact(p,expected=seq){
+ if(!room||writing||!online||recovering||conflict)return false;
+ const id=room;writing={n:p.seq};try{
+  const r=await runTransaction(rr(id,'/state'),old=>old?.seq===expected?p:undefined,{applyLocally:false});
+  if(room!==id)return false;
+  if(!r.committed){conflict=true;status('房主狀態衝突，請關閉其他分頁並重新整理。');return false;}
+  if(seq<p.seq){packet=r.snapshot.val();seq=p.seq;}
+  return true;
+ }catch(e){if(room===id){recovering=true;err(e);}return false;}
+ finally{if(room===id){writing=null;if(recovering===true)void recover();if(pendingLeave){pendingLeave=false;void leave();}else if(pendingRestart&&!recovering){pendingRestart=false;restart();}ui();}}
+}
+async function createRoom(){
+ if($('netCreate').disabled)return;busy=true;ui();status('正在建立房間…');
+ try{
+  let id;
+  for(let i=0;i<6;i++){
+   id=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
+   try{await set(rr(id),{host:uid,seats:{0:uid},created:serverTimestamp(),state:newPacket('lobby',emptyEnvelope(),1,-1,0)});break;}
+   catch(e){if(!/permission.denied/i.test(e.code||e.message)||i===5)throw e;id=null;}
+  }
+  if(!id)throw Error('房間代碼暫時無法取得');
+  const v=await getMember(id);mount(id,v);
+ }catch(e){err(e)}finally{busy=false;ui();}
+}
+async function joinRoom(){
+ if($('netJoin').disabled)return;
+ const id=$('netCode').value.trim();if(!validCode(id)){status('請輸入六位數房間代碼');return;}
+ if(Date.now()-joinAt<1800)return;joinAt=Date.now();busy=true;ui();status('正在加入房間…');
+ try{
+  let v=null;try{v=await getMember(id)}catch{}
+  if(!v){
+   for(let i=1;i<=3;i++){
+    try{await set(rr(id,'/seats/'+i),uid);v=await getMember(id);break;}
+    catch(e){if(!online)throw e;}
+   }
+  }
+  if(!v)throw Error('找不到等待中的房間，或人數已滿。');
+  mount(id,v);
+ }catch(e){err(e)}finally{busy=false;ui();}
+}
+async function startRoom(){
+ if($('netStart').disabled)return;
+ starting=true;ui();status('正在鎖定座位…');
+ const q={...emptyEnvelope(),goal:lastGoal};
+ if(await transact(newPacket('starting',q,round,-1,seq+1))){await finishStart();}
+ else{starting=false;ui();}
+}
+let finishing=false;
+async function finishStart(){
+ if(finishing||!host()||!online||writing||recovering||conflict||packet?.phase!=='starting')return;
+ finishing=true;starting=true;ui();
+ try{
+  const v=await getMember(room);data=v;packet=v.state;seq=packet.seq;const q=parse(packet);
+  roster=slots(v);if(roster.length<2||!avatarReady(v))throw Error('玩家頭像尚未就緒');
+  acks={};generation=q.gen+1;round=packet.round+1;
+  entered=true;game().enter(roster.length,q.goal,null,roster.map(i=>avatarAt(v,i)));const s=game().export();wireTurn=s.turnSerial;lastTurn=turnKey(s);lastSignature='';lastSend=now();
+  const out={roster,acks,gen:generation,goal:q.goal,game:s};
+  if(!await transact(newPacket(s.phase,out,round,roster[s.player],seq+1)))throw Error('開局尚未確認，請重新整理');void presence(true);
+ }catch(e){err(e);if(entered){entered=false;game().exit();game().lobby();}recovering=true;}
+ finally{finishing=false;starting=false;ui();}
+}
+function command(kind,args){
+ if(host()||!available()||(kind==='rescue'?!canRescue(args.i):!canAct()))return;
+ const c={kind,args,round};
+ if(kind==='aim'){previewUntil=0;preview={x:args.x,a:args.a};if(queue.at(-1)?.kind==='aim')queue[queue.length-1]=c;else queue.push(c);}
+ else if(kind==='paw'&&args.repeat&&queue.at(-1)?.kind==='paw'&&queue.at(-1).args.id===args.id){queue[queue.length-1]=c;}
+ else{if(kind==='drop'){previewUntil=0;preview={x:args.x,a:args.a};if(queue.at(-1)?.kind==='aim')queue.pop();}if(queue.length<16)queue.push(c);}
+ if(kind==='drop'||kind==='rescue')game().ui();
+ void flush(now());
+}
+async function flush(ts){
+ if(host()||!available()||sendBusy||inFlight||!queue.length||ts-lastInput<85)return;
+ const c=queue.shift();if(c.round!==round)return;
+ const id=room,n=++counter,wire={round:c.round,n,kind:c.kind,args:JSON.stringify(c.args)};
+ inFlight={...c,n};sendBusy=true;lastInput=ts;
+ try{await set(rr(id,'/input/'+seat),wire)}
+ catch(e){if(room===id&&inFlight?.n===n){inFlight=null;preview=null;queue=[];if(entered)game().ui();}}
+ finally{if(room===id)sendBusy=false;}
+}
+function updateEpoch(s){
+ const k=turnKey(s);if(lastTurn&&k!==lastTurn){round++;acks={};}lastTurn=k;
+}
+function processInputs(){
+ const state=game().state(),activeSeat=roster[state.player];
+ const candidates=state.phase==='over'?roster.filter(i=>i!==0):[activeSeat];
+ for(const i of candidates){
+  if(i===0||i===undefined)continue;
+  const c=data?.input?.[i];if(!c||c.round!==round||!Number.isSafeInteger(c.n)||c.n<1||c.n<=(acks[i]||0))continue;
+  let a;try{a=JSON.parse(c.args)}catch{a=null}
+  // Acknowledge invalid/outdated body ids as well; they must not block later commands.
+  acks[i]=c.n;
+  if(a&&typeof a==='object'&&!Array.isArray(a)&&((state.phase==='over'&&c.kind==='rescue'&&a.i===roster.indexOf(i))||(state.phase!=='over'&&state.phase!=='won'&&c.kind!=='rescue'&&i===activeSeat)))game().execute(c.kind,a);
+  return true;
+ }
+ return false;
+}
+function frame(ts){
+ if(!host()||!available())return;void presence();if(writing)return;
+ updateEpoch(game().state());
+ const changed=processInputs();if(changed)updateEpoch(game().state());
+ if(ts-lastSend<100)return;
+ const s=game().export();
+ // 10 Hz while moving, keep-alive every 2 s while inactive. Round 4.2 interpolation retained.
+ const sig=JSON.stringify([s.phase,s.player,s.turnSerial,s.stageIndex,s.challengeKind,s.stageQualified,s.turnConsumed,Math.ceil(s.clock),s.clockRunning,s.clockWaiting,s.aim,s.angle,s.score,s.goalHeight,s.goalCount,s.goalProgress,s.guardActive,s.placingReward,s.lives,s.rewards,s.rows.map(r=>[r[0],Math.round(r[2]*5),Math.round(r[3]*5),Math.round(r[4]*333)]),Math.round(s.camera*8),s.bonds,s.links,s.soundSeq,acks]);
+ if(!changed&&s.phase!=='fall'&&s.phase!=='resolve'&&sig===lastSignature&&ts-lastSend<2000)return;
+ lastSignature=sig;lastSend=ts;
+ void transact(newPacket(s.phase,{roster,acks,gen:generation,goal:s.selectedGoal,game:s},round,['over','won'].includes(s.phase)?-1:roster[s.player],seq+1));
+}
+function restart(){
+ if(!host()||!available())return;
+ if(writing){pendingRestart=true;return;}
+ game().reset();round++;generation++;acks={};lastTurn='';lastSignature='';lastSend=0;frame(now());
+}
+async function recover(){
+ if(!room||!online||!recovering||recovering==='reading'||writing||conflict)return;
+ const id=room;recovering='reading';try{
+  const v=await getMember(id);if(room!==id||!online){if(room===id)recovering=true;return;}
+  data=v;const p=v.state,q=parse(p);packet=p;seq=p.seq;round=p.round;generation=q.gen;roster=q.roster;acks=q.acks;wireTurn=q.game?.turnSerial??-1;
+  recovering=false;
+  if(host()&&q.game){if(!entered)enter(q);else game().load(q.game);lastTurn=turnKey(q.game);lastSignature='';lastSend=now();}
+  else if(!host()&&q.game){frames=[];lastPaint=null;painted=q.game;frames.push({s:q.game,at:now()});if(!entered)enter(q);}
+  if(p.phase==='starting'&&host())void finishStart();void presence(true);
+ }catch(e){if(room===id){recovering=true;err(e);}}finally{ui();}
+}
+function detach(){
+ const was=entered;forget();resetSession();if(was)game().exit();else game().panel();ui();
+}
+async function leave(){
+ if(!room){game().panel();return;}
+ if(busy)return;if(writing){pendingLeave=true;return;}
+ const id=room,localSeat=seat,wasLobby=packet?.phase==='lobby';
+ busy=true;ui();
+ try{
+  if(online&&entered){try{await set(rr(id,'/presence/'+localSeat),{at:serverTimestamp(),ready:false,visible:false,turn:-1,gen:generation})}catch{}}
+ if(online&&wasLobby){if(host())await set(rr(id),null);else{await set(rr(id,'/avatars/'+localSeat),null);await set(rr(id,'/seats/'+localSeat),null);}}
+ }catch{}
+ finally{if(room===id)detach();busy=false;ui();}
+}
+async function restore(){
+ if(!uid||!online||busy||room)return;
+ const s=saved();if(!s||s.uid!==uid||!validCode(s.id))return;
+ busy=true;ui();try{const v=await getMember(s.id);mount(s.id,v);status('已恢復原房間');}
+ catch(e){if(online){forget();status('原房間無法恢復，請重新加入。');}}
+ finally{busy=false;ui();}
+}
+function open(){if(!room)status(online?'建立房間或輸入代碼加入':'等待網路連線…');ui();}
+globalThis.NekoOnline={host,available,canAct,canRescue,command,render,frame,restart,leave,open,myTurn,clockReady,canSkip,presence};
+document.addEventListener('visibilitychange',()=>void presence(true));
+$('netCreate').onclick=createRoom;$('netJoin').onclick=joinRoom;$('netStart').onclick=startRoom;$('netLeave').onclick=leave;
+$('netCode').oninput=e=>{e.target.value=e.target.value.replace(/\D/g,'').slice(0,6)};
+$('avatarCancel').onclick=()=>{avatarPicking=false;ui();};
+$('close').addEventListener('click',()=>{if(room&&!entered)void leave()},true);
+setInterval(()=>{
+ if(online&&!room)void restore();if(online&&recovering===true)void recover();
+ if(entered){game().ui();void presence();if(!host())void flush(now());}else if(room)ensureAvatar();
+ if(host()&&packet?.phase==='starting'&&!finishing&&!writing)void finishStart();
+},1000);
+try{
+ const [appM,authM,dbM]=await Promise.all([
+  import('https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js'),
+  import('https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js'),
+  import('https://www.gstatic.com/firebasejs/13.5.1/firebase-database.js')]);
+ const app=appM.initializeApp(firebaseConfig);auth=authM.getAuth(app);db=dbM.getDatabase(app);
+ ({ref,set,get,onValue,serverTimestamp,runTransaction,onDisconnect}=dbM);
+ onValue(ref(db,'.info/connected'),s=>{const was=online;online=s.val()===true;if(!online){disconnectHook=null;presenceSig='';}if(!online&&room&&host()&&!conflict)recovering=true;if(online){if(!was&&recovering===true)void recover();void restore();void presence(true);}if(!room)status(online?'建立房間或輸入代碼加入':'等待網路連線…');ui();});
+ onValue(ref(db,'.info/serverTimeOffset'),s=>{offset=s.val()||0});
+ await authM.setPersistence(auth,authM.browserLocalPersistence);await auth.authStateReady();uid=(auth.currentUser||(await authM.signInAnonymously(auth)).user).uid;ui();void restore();
+}catch(e){status('連線服務尚未就緒，可返回單機模式。');console.warn(e);}
