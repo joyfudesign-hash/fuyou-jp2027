@@ -1,15 +1,15 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 2.8';
+const BUILD='V0.9.1 · Round 3.0';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
 const catPoly=[[-37,-27],[-21,-32],[21,-32],[37,-27],[41,-7],[38,13],[28,24],[-28,24],[-38,13],[-41,-7]];
 const pieces=[
- {name:'上野',desc:'沉穩的老大 · 寬厚身形',kind:'cat',color:'#d89550',light:'#f6d9a6',poly:catPoly.map(([x,y])=>[x*1.12,y*1.02]),density:1.18},
- {name:'輕井澤',desc:'神祕安靜 · 輕巧身形',kind:'cat',color:'#c9c3b8',light:'#f9f6e9',poly:catPoly.map(([x,y])=>[x*.87,y*.93]),density:.82},
- {name:'銀座',desc:'聰明活潑 · 小小身形',kind:'cat',color:'#eed7b3',light:'#fff4dc',poly:catPoly.map(([x,y])=>[x*.81,y*.85]),density:.9},
+ {name:'橘貓',desc:'沉穩的老大 · 寬厚身形',kind:'cat',color:'#d89550',light:'#f6d9a6',poly:catPoly.map(([x,y])=>[x*1.12,y*1.02]),density:1.18},
+ {name:'灰白貓',desc:'神祕安靜 · 輕巧身形',kind:'cat',color:'#c9c3b8',light:'#f9f6e9',poly:catPoly.map(([x,y])=>[x*.87,y*.93]),density:.82},
+ {name:'三花貓',desc:'聰明活潑 · 小小身形',kind:'cat',color:'#eed7b3',light:'#fff4dc',poly:catPoly.map(([x,y])=>[x*.81,y*.85]),density:.9},
  {name:'御飯糰',desc:'寬平頂 · 較容易承接',kind:'rice',poly:[[-16,-32],[16,-32],[39,13],[36,25],[-36,25],[-39,13]],density:.95},
  {name:'玉子壽司',desc:'長方形 · 平坦好疊',kind:'sushi',poly:[[-47,-18],[-40,-25],[40,-25],[47,-18],[47,16],[40,23],[-40,23],[-47,16]],density:1},
  {name:'小達摩',desc:'圓潤身形 · 容易滾動',kind:'daruma',poly:oval(31,34,12),density:1.02},
@@ -31,6 +31,25 @@ for(let i=0;i<pieces.length;i++){
  p.originalMass=reference.mass;p.originalInertia=reference.inertia;
  p.poly=calibratedPolys[i];
 }
+// Round 3: collision coordinates follow the visible contact faces.
+// Only the newcomers use these shapes and densities.
+const additions=[
+ ['蜻蜓橡皮擦','袖套平整 · 左右留點餘裕','eraser',88,47,.88,
+ [[-43,-14],[-40,-19],[-29,-23],[29,-23],[40,-19],[43,-14],[43,14],[40,19],[29,23],[-29,23],[-40,19],[-43,14]]],
+ ['牧場牛奶','直放長高 · 橫放更穩','milk',52,78,.84,
+ [[-19,-36],[-17,-39],[17,-39],[19,-36],[26,-18],[26,36],[23,39],[-23,39],[-26,36],[-26,-18]]],
+ ['星星筆記本','寬扁書背 · 適合搭橋','book',100,39,.89,
+ [[-50,-11],[-47,-16],[-33,-19],[33,-19],[47,-16],[50,-11],[50,11],[47,16],[33,19],[-33,19],[-47,16],[-50,11]]],
+ ['長崎蛋糕','平頂厚切 · 穩穩承接','cake',78,52,.76,
+ [[-39,-15],[-37,-21],[-32,-26],[32,-26],[37,-21],[39,-15],[39,22],[36,26],[-36,26],[-39,22]]],
+ ['午餐肉罐頭','罐底平穩 · 側放要小心','can',74,52,1.12,
+ [[-37,-21],[-35,-24],[-27,-26],[27,-26],[35,-24],[37,-21],[37,21],[35,24],[27,26],[-27,26],[-35,24],[-37,21]]]
+];
+for(const [name,desc,kind,w,h,density,poly] of additions){
+ const sprite=new Image();
+ pieces.push({name,desc,kind,density,poly,artBounds:[-w/2,-h/2,w,h],sprite});
+}
+
 function pieceBody(type,x,y,a){
  const b=new Body(type.poly,x,y,{angle:a,type,density:type.density});
  if(type.originalMass!==undefined){b.mass=type.originalMass;b.invMass=1/b.mass;b.inertia=type.originalInertia;b.invI=1/b.inertia;}
@@ -68,9 +87,14 @@ let powerMode=null,pawTarget=null,directPaw=false,bonds=[],iceContactTime=new Ma
 const palette=['#c45441','#357b78','#c78a34','#806da0'];
 function randPiece(){if(!bag.length){bag=pieces.slice();for(let i=bag.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}}return bag.pop();}
 let ac;
-const clips={},audioFiles={meow:'./assets/meow.wav',impact:'./assets/impact.wav',win:'./assets/win.wav'};
+const clips={},audioFiles={mrrp:'./assets/mrrp.wav',impact:'./assets/impact.wav',win:'./assets/win.wav'};
 // Local file pages cannot reliably fetch sibling files. Decode the identical WAV bytes instead.
-function audioBytes(url){return location.protocol==='file:'?Promise.resolve(Uint8Array.from(atob(NEKO_LOCAL_AUDIO[url]),c=>c.charCodeAt(0)).buffer):fetch(url).then(r=>r.arrayBuffer());}
+async function audioBytes(url){
+ if(location.protocol!=='file:'){
+  try{const r=await fetch(url);if(r.ok)return await r.arrayBuffer()}catch{}
+ }
+ return Uint8Array.from(atob(NEKO_LOCAL_AUDIO[url]),c=>c.charCodeAt(0)).buffer;
+}
 function unlockAudio(){
  if(!$('sound').checked)return false;
  try{if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();for(const [name,url] of Object.entries(audioFiles))audioBytes(url).then(a=>ac.decodeAudioData(a,data=>clips[name]=data)).catch(()=>{});}
@@ -78,11 +102,11 @@ function unlockAudio(){
 }
 function sound(type,n=0){
  if(!unlockAudio())return;
- const key=type==='win'?'win':type==='meow'?'meow':'impact';
+ const key=type==='win'?'win':type==='mrrp'?'mrrp':'impact';
  if(!clips[key])return;
  const src=ac.createBufferSource(),g=ac.createGain();src.buffer=clips[key];
- src.playbackRate.value=({count:1.45-n*.13,land:1.8,fail:.65,drop:1.52})[type]||1;
- g.gain.value=({count:.32,drop:.25,land:.42,meow:.52,impact:.74,fail:.78,win:.63})[type]||.45;
+ src.playbackRate.value=type==="mrrp" ? .967+Math.random()*.066 : ({count:1.45-n*.13,land:1.8,fail:.65,drop:1.52})[type]||1;
+ g.gain.value=({count:.32,drop:.25,land:.42,mrrp:.39,impact:.74,fail:.78,win:.63})[type]||.45;
  src.connect(g);g.connect(ac.destination);src.start();
 }
 let free=false,playing=false,undo=null;
@@ -98,7 +122,10 @@ function art(c,p,x,y,a,ghost=false,scale=1){
  const index=pieces.indexOf(p);
  if(index>=0){
  const [l,t,w,h]=p.artBounds;
- if(atlas.naturalWidth){
+ if(p.sprite?.naturalWidth){
+  c.shadowColor='#59382642';c.shadowOffsetY=3;c.shadowBlur=4;
+  c.drawImage(p.sprite,l,t+(ghost?1.65*Math.sin(performance.now()*.0038):0),w,h);
+ }else if(!p.sprite&&atlas.naturalWidth){
  const bob=ghost?1.65*Math.sin(performance.now()*.0038):0;
  c.shadowColor='#59382642';c.shadowOffsetY=3;c.shadowBlur=4;
  const extra=p.kind==='cat'?4:p.kind==='case'?9:0;
@@ -451,7 +478,7 @@ function tick(dt){
  if(phase==='over')return;
  const settled=movable.every(b=>Math.hypot(b.vx,b.vy)<12&&Math.abs(b.w)<.24),allSupported=movable.every(b=>support.has(b));
  const touched=phase==='fall'&&!!dropBody&&contacts.some(c=>rootOf(c.a)===rootOf(dropBody)||rootOf(c.b)===rootOf(dropBody));
- if(touched){impact=true;if(!contactSoundPlayed){contactSoundPlayed=true;sound(dropBody.type.kind==='cat'?'meow':'impact');}}
+ if(touched){impact=true;if(!contactSoundPlayed){contactSoundPlayed=true;sound(dropBody.type.kind==='cat'?'mrrp':'impact');}}
  const autoFused=free?false:fuseAdjacentIce(dt,contacts,support);
  if(autoFused&&phase==='aim'&&settled&&allSupported)saveCheckpoint();
  contactAge=(touched||movable.some(b=>support.has(b)&&(Math.abs(b.w)>.24||Math.abs(b.vx)>12)))?0:contactAge+dt;
@@ -482,9 +509,55 @@ function fitStage(){
  if(canvas.height!==size)canvas.height=size;
 }
 if(typeof ResizeObserver!=='undefined')new ResizeObserver(fitStage).observe(canvas);
+// Heights use the existing camera only. The scenery never samples individual pieces.
+// A separate cached canvas avoids painting the panorama on every physics tick.
+const scenery=(()=>{
+ const bg=document.createElement('canvas'),c=bg.getContext('2d');
+ bg.setAttribute('aria-hidden','true');bg.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none';
+ canvas.before(bg);
+ const images={};let ready=0,last=-1;
+ for(const name of ['clouds','fuji','village','sakura']){
+  const img=images[name]=new Image();img.onload=()=>ready++;img.src='./assets/'+name+'.webp';
+ }
+ const smooth=t=>{t=clamp(t,0,1);return t*t*(3-2*t)};
+ return function paint(){
+  if(ready!==4)return;
+  const height=H+extra,d=Math.round(Math.max(0,-camera)*4)/4;
+  if(bg.height!==canvas.height||bg.width!==canvas.width){bg.width=canvas.width;bg.height=canvas.height;last=-1}
+  if(d===last)return;last=d;
+  
+  c.setTransform(2,0,0,2,0,0);
+  const deep=smooth((d-160)/1100);
+  const grad=c.createLinearGradient(0,0,0,height);
+  grad.addColorStop(0,'rgb('+[164-48*deep,226-25*deep,230+9*deep].join(',')+')');
+  grad.addColorStop(1,'rgb('+[195-17*deep,240-7*deep,241+10*deep].join(',')+')');
+  c.fillStyle=grad;c.fillRect(0,0,W,height);
+  // Two extracted cloud shapes. Enter and exit outside the frame even on tall phones.
+  const drift=.10*d;
+  c.drawImage(images.clouds,0,260/1402*height+drift,W,175/1402*height);
+  const first=Math.max(0,Math.floor((drift-height-100)/128));
+  for(let i=first;i<first+Math.ceil(height/128)+4;i++){
+   const y=drift-85-i*128;
+   if(y < -74||y>height)continue;
+   const w=[83,57,46,90,61,70,55][i%7],x=[264,18,342,85,320,-18,227,44,305][i%9];
+   c.globalAlpha=[.8,.97,.72,.87][i%4];
+   const sx=i%2?981:0,sw=i%2?141:157;
+   c.drawImage(images.clouds,sx,40,sw,120,x,y,w,w*120/sw);
+  }
+  c.globalAlpha=1;
+  for(const [key,start,speed] of [['fuji',850,.35],['village',950,.65],['sakura',600,1]]){
+   const y=height*start/1402+d*speed;
+   if(y<height)c.drawImage(images[key],0,y,W,height*(1402-start)/1402+0.5)
+  }
+ }
+})();
+
 function backdrop(){
+ scenery();
  ctx.clearRect(0,-extra,W,H+extra);let t=performance.now()/1000;
+ const bloom=clamp(1+camera/325,0,1);if(!bloom)return;ctx.save();ctx.globalAlpha=bloom;
  for(let i=0;i<12;i++){let y=(i*73+t*(10+i%4*4))%(540+extra)-10-extra;ctx.save();ctx.translate((i*131+Math.sin(i+t*.45)*22+20)%440,y);ctx.rotate(i+t*.65);ellipse(ctx,0,0,3.9,2.2,'#ffb6acb0');ctx.restore()}
+ ctx.restore();
 }
 function draw(){
  ctx.setTransform(canvas.width/W,0,0,canvas.height/(H+extra),0,extra*2);backdrop();
@@ -506,7 +579,7 @@ function draw(){
   const y=pointY(),floor=highest();
   ctx.save();ctx.setLineDash([4,6]);ctx.strokeStyle='#446c65a0';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(aim,y+18);ctx.lineTo(aim,Math.max(y+18,floor-1));ctx.stroke();ctx.restore();
   art(ctx,activePiece(),aim,y,angle,true);
-  ctx.fillStyle='#42685e';ctx.beginPath();ctx.moveTo(aim-5,y-44);ctx.lineTo(aim+5,y-44);ctx.lineTo(aim,y-37);ctx.closePath();ctx.fill();
+  const marker=activePiece().kind==='milk'?y-8:y;ctx.fillStyle='#42685e';ctx.beginPath();ctx.moveTo(aim-5,marker-44);ctx.lineTo(aim+5,marker-44);ctx.lineTo(aim,marker-37);ctx.closePath();ctx.fill();
  }
  for(let b of bodies.slice(1)){
   art(ctx,b.type,b.x,b.y,b.angle);
@@ -894,7 +967,7 @@ function refreshPreview(){
  const p=previewPiece();if(!p)return;
  const c=$('nextShape').getContext('2d');c.clearRect(0,0,112,88);
  const index=pieces.indexOf(p),[l,t,w,h]=p.artBounds,extra=p.kind==='cat'?4:p.kind==='case'?9:0;
- if(atlas.naturalWidth){c.drawImage(atlas,...crop[index],56+l-1,44+t-extra-1,w+2,h+extra+2);c.globalCompositeOperation='source-in';c.fillStyle='#24282b';c.fillRect(0,0,112,88);c.globalCompositeOperation='source-over';}
+ if(p.sprite?.naturalWidth||(!p.sprite&&atlas.naturalWidth)){if(p.sprite)c.drawImage(p.sprite,56+l,44+t,w,h);else c.drawImage(atlas,...crop[index],56+l-1,44+t-extra-1,w+2,h+extra+2);c.globalCompositeOperation='source-in';c.fillStyle='#24282b';c.fillRect(0,0,112,88);c.globalCompositeOperation='source-over';}
  else{c.save();c.translate(56,44);path(c,p.poly);c.fillStyle='#24282b';c.fill();c.restore();}
  $('pick').setAttribute('aria-label',free?'查看或選擇下一個積木':'查看下一個積木');
 }
@@ -906,7 +979,7 @@ function showChoice(target='next'){
  $('chooseNext').classList.toggle('active',target==='next');$('chooseCurrent').classList.toggle('active',target==='current');
  $('catalog').hidden=!free;$('random').hidden=!free;$('previewDetail').hidden=free;
  if(free){const selected=target==='current'?nowPiece:previewPiece();for(const [i,e] of [...$('catalog').children].entries()){e.classList.toggle('chosen-piece',pieces[i]===selected);e.setAttribute('aria-pressed',String(pieces[i]===selected));}}
- else{const c=$('detailArt').getContext('2d');c.clearRect(0,0,300,220);art(c,previewPiece(),150,110,0,false,2.5);}
+ else{const c=$('detailArt').getContext('2d');c.clearRect(0,0,300,220);art(c,previewPiece(),150,110,0,false,Math.min(2.5,190/previewPiece().artBounds[3]));}
 }
 $('pick').onclick=()=>{if(phase!=='aim'||powerMode||goalCount)return;showChoice();panel('choice');};
 $('sheet').addEventListener('click',e=>{if(! $('choice').hidden&&(e.target===$('sheet')||(!free&&e.target.closest('#previewDetail'))))panel();});
@@ -920,13 +993,14 @@ function pick(p){if(!free||phase!=='aim'||powerMode||goalCount||$('choice').hidd
 $('random').onclick=()=>{if(free&&!$('choice').hidden)pick(randPiece());};
 function catalog(){
  $('catalog').replaceChildren();
- for(const piece of pieces){let item=document.createElement('button'),pic=document.createElement('canvas');pic.width=206;pic.height=148;art(pic.getContext('2d'),piece,103,74,0,false,1.75);item.append(pic);item.setAttribute('aria-label',piece.name);item.onclick=()=>pick(piece);$('catalog').append(item);}
+ for(const piece of pieces){let item=document.createElement('button'),pic=document.createElement('canvas');pic.width=206;pic.height=148;art(pic.getContext('2d'),piece,103,74,0,false,Math.min(1.75,130/piece.artBounds[3]));item.append(pic);item.setAttribute('aria-label',piece.name);item.onclick=()=>pick(piece);$('catalog').append(item);}
 }
 function rewardArt(){for(const k of Object.keys(rewardMeta)){const c=$('reward-'+k).querySelector('canvas').getContext('2d');c.clearRect(0,0,180,100);
  if(k==='guard'){c.save();c.translate(90,47);wood(c,-25,10,50,9);for(const sign of [-1,1]){c.save();c.translate(sign*43,0);c.rotate(sign*-.62);wood(c,-24,-4,48,9);c.restore();}c.restore();}
  else art(c,rewardPieces[k],90,k==='plank'?50:47,0,false,.8);
  }}
 function refreshAtlas(){catalog();refreshPreview();if(!$('choice').hidden)showChoice(choiceTarget);}
+for(const p of pieces)if(p.sprite){p.sprite.onload=()=>{const i=pieces.indexOf(p),pic=$('catalog').children[i]?.querySelector('canvas');if(pic){const c=pic.getContext('2d');c.clearRect(0,0,pic.width,pic.height);art(c,p,103,74,0,false,Math.min(1.75,130/p.artBounds[3]))}if(previewPiece()===p){refreshPreview();if(!$('choice').hidden)showChoice(choiceTarget)}};p.sprite.src='./assets/'+p.kind+'.webp';}
 if(atlas.complete)refreshAtlas();else atlas.onload=refreshAtlas;
 rewardArt();
 $('backstep').onclick=()=>{if(!free||!undo)return;checkpoint=undo;undo=null;restoreCheckpoint();phase='aim';dropBody=null;impact=false;dropIsBonus=false;placingReward=null;rewardMenuOpen=false;stableTime=0;angle=0;aim=210;rocking=false;effects=[];cancelPower();message('已回到上次穩定狀態')};
