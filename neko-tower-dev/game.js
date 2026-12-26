@@ -1,24 +1,24 @@
 'use strict';
 (()=>{
 const $=id=>document.getElementById(id), canvas=$('game'), ctx=canvas.getContext('2d'), pc=$('pieceView').getContext('2d'),{Body,step,near,rootOf,joinGroup,kick}=NekoPhysics;
-const BUILD='V0.9.1 · Round 3.0';
+const BUILD='V0.9.1 · Round 3.1';
 for(const el of document.querySelectorAll('[data-build]'))el.textContent=BUILD;
 const W=420,H=520,FLOOR=444,clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const oval=(rx,ry,n=12)=>Array.from({length:n},(_,i)=>[Math.cos(i*2*Math.PI/n)*rx,Math.sin(i*2*Math.PI/n)*ry]);
 const catPoly=[[-37,-27],[-21,-32],[21,-32],[37,-27],[41,-7],[38,13],[28,24],[-28,24],[-38,13],[-41,-7]];
 const pieces=[
- {name:'橘貓',desc:'沉穩的老大 · 寬厚身形',kind:'cat',color:'#d89550',light:'#f6d9a6',poly:catPoly.map(([x,y])=>[x*1.12,y*1.02]),density:1.18},
- {name:'灰白貓',desc:'神祕安靜 · 輕巧身形',kind:'cat',color:'#c9c3b8',light:'#f9f6e9',poly:catPoly.map(([x,y])=>[x*.87,y*.93]),density:.82},
- {name:'三花貓',desc:'聰明活潑 · 小小身形',kind:'cat',color:'#eed7b3',light:'#fff4dc',poly:catPoly.map(([x,y])=>[x*.81,y*.85]),density:.9},
+ {name:'橘貓',voice:'orange',desc:'沉穩的老大 · 寬厚身形',kind:'cat',color:'#d89550',light:'#f6d9a6',poly:catPoly.map(([x,y])=>[x*1.12,y*1.02]),density:1.18},
+ {name:'灰白貓',voice:'graywhite',desc:'神祕安靜 · 輕巧身形',kind:'cat',color:'#c9c3b8',light:'#f9f6e9',poly:catPoly.map(([x,y])=>[x*.87,y*.93]),density:.82},
+ {name:'三花貓',voice:'calico',desc:'聰明活潑 · 小小身形',kind:'cat',color:'#eed7b3',light:'#fff4dc',poly:catPoly.map(([x,y])=>[x*.81,y*.85]),density:.9},
  {name:'御飯糰',desc:'寬平頂 · 較容易承接',kind:'rice',poly:[[-16,-32],[16,-32],[39,13],[36,25],[-36,25],[-39,13]],density:.95},
  {name:'玉子壽司',desc:'長方形 · 平坦好疊',kind:'sushi',poly:[[-47,-18],[-40,-25],[40,-25],[47,-18],[47,16],[40,23],[-40,23],[-47,16]],density:1},
  {name:'小達摩',desc:'圓潤身形 · 容易滾動',kind:'daruma',poly:oval(31,34,12),density:1.02},
  {name:'旅行箱',desc:'方正而沉 · 適合打底',kind:'case',poly:[[-37,-24],[37,-24],[43,-17],[43,20],[36,26],[-36,26],[-43,20],[-43,-17]],density:1.2},
  {name:'富士山',desc:'寬山頂 · 斜面考驗平衡',kind:'mount',poly:[[-17,-29],[17,-29],[47,23],[-47,23]],density:.95},
- {name:'虎斑貓',desc:'灰棕色虎紋 · 中等身形',kind:'cat',color:'#9c8b72',light:'#e4d5b8',poly:catPoly.map(([x,y])=>[x*.99,y*.96]),density:1.02},
- {name:'賓士貓',desc:'黑白燕尾服 · 略高身形',kind:'cat',color:'#303839',light:'#fff9eb',poly:catPoly.map(([x,y])=>[x*.91,y*1.06]),density:.98},
- {name:'黑貓',desc:'純黑毛色 · 金黃色眼睛',kind:'cat',color:'#252d32',light:'#303940',poly:catPoly.map(([x,y])=>[x*.95,y]),density:1},
- {name:'白貓',desc:'純白毛色 · 淡藍色眼睛',kind:'cat',color:'#fffdf7',light:'#fffdf7',poly:catPoly.map(([x,y])=>[x*.96,y*.96]),density:.94}
+ {name:'虎斑貓',voice:'tabby',desc:'灰棕色虎紋 · 中等身形',kind:'cat',color:'#9c8b72',light:'#e4d5b8',poly:catPoly.map(([x,y])=>[x*.99,y*.96]),density:1.02},
+ {name:'賓士貓',voice:'tuxedo',desc:'黑白燕尾服 · 略高身形',kind:'cat',color:'#303839',light:'#fff9eb',poly:catPoly.map(([x,y])=>[x*.91,y*1.06]),density:.98},
+ {name:'黑貓',voice:'black',desc:'純黑毛色 · 金黃色眼睛',kind:'cat',color:'#252d32',light:'#303940',poly:catPoly.map(([x,y])=>[x*.95,y]),density:1},
+ {name:'白貓',voice:'white',desc:'純白毛色 · 淡藍色眼睛',kind:'cat',color:'#fffdf7',light:'#fffdf7',poly:catPoly.map(([x,y])=>[x*.96,y*.96]),density:.94}
 ];
 // Calibrated against the existing atlas at its original draw size. The original
 // bounding boxes remain the art anchors, and original mass/inertia are retained.
@@ -45,7 +45,9 @@ const additions=[
  ['午餐肉罐頭','罐底平穩 · 側放要小心','can',74,52,1.12,
  [[-37,-21],[-35,-24],[-27,-26],[27,-26],[35,-24],[37,-21],[37,21],[35,24],[27,26],[-27,26],[-35,24],[-37,21]]]
 ];
+// The other four experimental sprites remain in assets for future rounds.
 for(const [name,desc,kind,w,h,density,poly] of additions){
+ if(kind!=='cake')continue;
  const sprite=new Image();
  pieces.push({name,desc,kind,density,poly,artBounds:[-w/2,-h/2,w,h],sprite});
 }
@@ -87,7 +89,8 @@ let powerMode=null,pawTarget=null,directPaw=false,bonds=[],iceContactTime=new Ma
 const palette=['#c45441','#357b78','#c78a34','#806da0'];
 function randPiece(){if(!bag.length){bag=pieces.slice();for(let i=bag.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[bag[i],bag[j]]=[bag[j],bag[i]];}}return bag.pop();}
 let ac;
-const clips={},audioFiles={mrrp:'./assets/mrrp.wav',impact:'./assets/impact.wav',win:'./assets/win.wav'};
+const clips={},audioFiles={impact:'./assets/impact.wav',win:'./assets/win.wav'};
+for(const p of pieces)if(p.voice)audioFiles[p.voice]='./assets/landing-'+p.voice+'.wav';
 // Local file pages cannot reliably fetch sibling files. Decode the identical WAV bytes instead.
 async function audioBytes(url){
  if(location.protocol!=='file:'){
@@ -102,11 +105,11 @@ function unlockAudio(){
 }
 function sound(type,n=0){
  if(!unlockAudio())return;
- const key=type==='win'?'win':type==='mrrp'?'mrrp':'impact';
+ const key=type==='win'?'win':type==='cat'?n:'impact';
  if(!clips[key])return;
  const src=ac.createBufferSource(),g=ac.createGain();src.buffer=clips[key];
- src.playbackRate.value=type==="mrrp" ? .967+Math.random()*.066 : ({count:1.45-n*.13,land:1.8,fail:.65,drop:1.52})[type]||1;
- g.gain.value=({count:.32,drop:.25,land:.42,mrrp:.39,impact:.74,fail:.78,win:.63})[type]||.45;
+ src.playbackRate.value=({count:1.45-n*.13,land:1.8,fail:.65,drop:1.52})[type]||1;
+ g.gain.value=({count:.32,drop:.25,land:.42,cat:.32,impact:.74,fail:.78,win:.63})[type]||.45;
  src.connect(g);g.connect(ac.destination);src.start();
 }
 let free=false,playing=false,undo=null;
@@ -140,7 +143,23 @@ function wood(c,x,y,w,h){
  for(let i=0;i<3;i++)line(c,[[x+5,y+h*(i+1)/4],[x+w*.42,y+h*(i+1)/4+1],[x+w-5,y+h*(i+1)/4]],'#ffedb944',1);
  for(let xx of [x+7,x+w-7])ellipse(c,xx,y+h/2,2,2,'#854428');
 }
-function highest(){let h=FLOOR;for(let b of bodies)if(!b.static&&!(phase==='fall'&&b===dropBody&&!impact)&&b.maxY<FLOOR+120)h=Math.min(h,b.minY);return h;}
+// A dropped board can have more than one body. Exclude every part until
+// the assembly actually contacts the stack, even during a power action.
+function highest(){
+ const airborne=phase==='fall'&&dropBody&&!contactSoundPlayed?rootOf(dropBody):null;
+ let h=FLOOR;
+ for(const b of bodies)if(!b.static&&rootOf(b)!==airborne&&b.maxY<FLOOR+120)h=Math.min(h,b.minY);
+ return h;
+}
+function followTower(dt,settled,allSupported,support){
+ // Hold the exact view during free fall, a bounce or a glancing contact.
+ if(!settled||!allSupported)return;
+ if(phase==='fall'&&(!dropBody||!contactSoundPlayed||!support.has(dropBody)))return;
+ if((phase==='fall'||phase==='resolve')&&stableTime<.08)return;
+ const target=Math.min(0,highest()-205),delta=target-camera;
+ if(Math.abs(delta)>.05)camera+=delta*Math.min(1,dt*5);
+ else if(target===0)camera=0;
+}
 function pointY(){return Math.min(camera+115-extra*.68,highest()-78);}
 function setBase(){
  let w=params.platform;base=new Body([[-w/2,-11],[w/2,-11],[w/2,12],[-w/2,12]],210,FLOOR+11,{static:true});
@@ -478,7 +497,7 @@ function tick(dt){
  if(phase==='over')return;
  const settled=movable.every(b=>Math.hypot(b.vx,b.vy)<12&&Math.abs(b.w)<.24),allSupported=movable.every(b=>support.has(b));
  const touched=phase==='fall'&&!!dropBody&&contacts.some(c=>rootOf(c.a)===rootOf(dropBody)||rootOf(c.b)===rootOf(dropBody));
- if(touched){impact=true;if(!contactSoundPlayed){contactSoundPlayed=true;sound(dropBody.type.kind==='cat'?'mrrp':'impact');}}
+ if(touched){impact=true;if(!contactSoundPlayed){contactSoundPlayed=true;sound(dropBody.type.voice?'cat':'impact',dropBody.type.voice);}}
  const autoFused=free?false:fuseAdjacentIce(dt,contacts,support);
  if(autoFused&&phase==='aim'&&settled&&allSupported)saveCheckpoint();
  contactAge=(touched||movable.some(b=>support.has(b)&&(Math.abs(b.w)>.24||Math.abs(b.vx)>12)))?0:contactAge+dt;
@@ -498,7 +517,8 @@ function tick(dt){
    else message('等待整座塔穩定…','danger');
   }
  }else if(rocking&&!powerMode)message('小心！上一回合尚未完全穩定','danger');
- if(!free)evaluateGoal(dt,settled,support);const target=Math.min(0,highest()-205);camera+=(target-camera)*Math.min(1,dt*5);
+ if(!free)evaluateGoal(dt,settled,support);
+ followTower(dt,settled,allSupported,support);
 }
 let extra=0;
 function fitStage(){
@@ -532,20 +552,26 @@ const scenery=(()=>{
   grad.addColorStop(0,'rgb('+[164-48*deep,226-25*deep,230+9*deep].join(',')+')');
   grad.addColorStop(1,'rgb('+[195-17*deep,240-7*deep,241+10*deep].join(',')+')');
   c.fillStyle=grad;c.fillRect(0,0,W,height);
-  // Two extracted cloud shapes. Enter and exit outside the frame even on tall phones.
-  const drift=.10*d;
-  c.drawImage(images.clouds,0,260/1402*height+drift,W,175/1402*height);
-  const first=Math.max(0,Math.floor((drift-height-100)/128));
-  for(let i=first;i<first+Math.ceil(height/128)+4;i++){
-   const y=drift-85-i*128;
-   if(y < -74||y>height)continue;
-   const w=[83,57,46,90,61,70,55][i%7],x=[264,18,342,85,320,-18,227,44,305][i%9];
-   c.globalAlpha=[.8,.97,.72,.87][i%4];
-   const sx=i%2?981:0,sw=i%2?141:157;
-   c.drawImage(images.clouds,sx,40,sw,120,x,y,w,w*120/sw);
+  // Place clouds in staggered altitude bands. Each band crosses the centre
+  // at a fixed elevation, so near clouds never catch up with distant ones.
+  const drift=.58*d,mid=height*.5;
+  const xs=[302,16,268,84,356,35,294,-14,93,322,46,256,379,82,15,310,71,354];
+  const widths=[60,76,48,70,82,54,65,87,45,62,77,51,68];
+  const offset=[0,-9,19,-5,-17,15,4,-12,19,-20,7];
+  const first=Math.max(0,Math.floor((drift-height-160)/140));
+  const lastCloud=Math.ceil((drift+500)/140);
+  for(let i=first;i<=lastCloud;i++){
+   const w=widths[i%widths.length],x=xs[i%xs.length];
+   const band=316+drift-140*i+offset[i%offset.length];
+   const y=band+(w-63)*.004*clamp(band-mid,-380,380);
+   const [sx,sy,sw,sh]=i%3?[3,46,148,83]:[991,74,131,76];
+   const h=w*sh/sw;
+   if(y>height||y+h<0)continue;
+   c.globalAlpha=(.77+(w-45)*.005)*(.42+.58*smooth((y+h-25)/60));
+   c.drawImage(images.clouds,sx,sy,sw,sh,x,y,w,h);
   }
   c.globalAlpha=1;
-  for(const [key,start,speed] of [['fuji',850,.35],['village',950,.65],['sakura',600,1]]){
+  for(const [key,start,speed] of [['fuji',850,.70],['village',950,.85],['sakura',600,1]]){
    const y=height*start/1402+d*speed;
    if(y<height)c.drawImage(images[key],0,y,W,height*(1402-start)/1402+0.5)
   }

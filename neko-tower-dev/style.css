@@ -112,7 +112,7 @@ button.next canvas{width:44px;height:35px;display:block;pointer-events:none}butt
 .moves button:disabled{opacity:1;box-shadow:inset 0 2px #fffdf0,0 4px #ab805a,0 6px 5px #8b593130}
 .moves button.orange:disabled{box-shadow:inset 0 2px #ffffff75,0 4px #b55a36,0 6px 7px #894c2d4a}
 
-/* Keep the 17-piece picker accessible on small displays. */
+/* Keep the 13-piece picker accessible on small displays. */
 #sheet:has(#catalog:not([hidden])) article:has(#choice:not([hidden])) {max-height:90cqh;}
 #catalog button {min-height:44px}
 #catalog canvas {height:clamp(32px,8cqh,76px)}
