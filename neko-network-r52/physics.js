@@ -1,0 +1,90 @@
+'use strict';
+(function(root){
+const dot=(a,b)=>a.x*b.x+a.y*b.y, cross=(a,b)=>a.x*b.y-a.y*b.x, sub=(a,b)=>({x:a.x-b.x,y:a.y-b.y}), clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
+class Body{
+ constructor(poly,x,y,opts={}){
+  this.local=poly.map(p=>({x:p[0],y:p[1]}));this.x=x;this.y=y;this.angle=opts.angle||0;this.vx=0;this.vy=0;this.w=0;this.type=opts.type;this.static=!!opts.static;this.density=opts.density||1;
+  let area=0, inertia=0;for(let i=0;i<this.local.length;i++){let a=this.local[i],b=this.local[(i+1)%this.local.length],c=cross(a,b);area+=c;inertia+=c*(dot(a,a)+dot(a,b)+dot(b,b));}
+  this.mass=Math.max(.1,Math.abs(area)*.5/3400*this.density);this.invMass=this.static?0:1/this.mass;this.inertia=Math.max(1,Math.abs(inertia)/12/3400*this.density);this.invI=this.static?0:1/this.inertia;this.update();
+ }
+ update(){let c=Math.cos(this.angle),s=Math.sin(this.angle);this.verts=this.local.map(p=>({x:this.x+p.x*c-p.y*s,y:this.y+p.x*s+p.y*c}));this.minX=Math.min(...this.verts.map(p=>p.x));this.maxX=Math.max(...this.verts.map(p=>p.x));this.minY=Math.min(...this.verts.map(p=>p.y));this.maxY=Math.max(...this.verts.map(p=>p.y));}
+}
+// Convex shapes stay separate for accurate collisions. Welded shapes share a rigid
+// center of mass, velocity and angular velocity, not a static anchor to the world.
+const rootOf=b=>b.group||b;
+function syncGroup(g){
+ let c=Math.cos(g.angle),s=Math.sin(g.angle);
+ for(let b of g.parts){let x=b.offsetX*c-b.offsetY*s,y=b.offsetX*s+b.offsetY*c;b.x=g.x+x;b.y=g.y+y;b.angle=g.angle+b.offsetAngle;b.vx=g.vx-g.w*y;b.vy=g.vy+g.w*x;b.w=g.w;b.update();}
+}
+function joinGroup(parts){
+ if(parts.length===1){parts[0].group=null;return parts[0];}
+ let mass=0,x=0,y=0,vx=0,vy=0;
+ for(let b of parts){mass+=b.mass;x+=b.x*b.mass;y+=b.y*b.mass;vx+=b.vx*b.mass;vy+=b.vy*b.mass;}
+ x/=mass;y/=mass;vx/=mass;vy/=mass;
+ let inertia=0,angularMomentum=0;
+ for(let b of parts){let rx=b.x-x,ry=b.y-y;inertia+=b.inertia+b.mass*(rx*rx+ry*ry);angularMomentum+=b.inertia*b.w+b.mass*(rx*(b.vy-vy)-ry*(b.vx-vx));}
+ const g={parts:parts.slice(),x,y,angle:0,vx,vy,w:angularMomentum/inertia,mass,inertia,invMass:1/mass,invI:1/inertia,static:false};
+ for(let b of parts){b.group=g;b.offsetX=b.x-x;b.offsetY=b.y-y;b.offsetAngle=b.angle;}
+ syncGroup(g);return g;
+}
+function kick(b,vx,vy,spin=0){
+ const a=rootOf(b),ix=vx*b.mass,iy=vy*b.mass;a.vx+=ix*a.invMass;a.vy+=iy*a.invMass;a.w+=((b.x-a.x)*iy-(b.y-a.y)*ix+spin*b.inertia)*a.invI;if(a.parts)syncGroup(a);
+}
+function project(v,n){let a=Infinity,b=-Infinity;for(let p of v){let q=dot(p,n);a=Math.min(a,q);b=Math.max(b,q);}return [a,b];}
+function near(a,b,tol=5){
+ if(a.maxX+tol<b.minX||a.minX-tol>b.maxX||a.maxY+tol<b.minY||a.minY-tol>b.maxY)return false;
+ for(let vs of [a.verts,b.verts])for(let i=0;i<vs.length;i++){
+  let edge=sub(vs[(i+1)%vs.length],vs[i]),len=Math.hypot(edge.x,edge.y);if(len<1e-7)continue;
+  let n={x:-edge.y/len,y:edge.x/len},pa=project(a.verts,n),pb=project(b.verts,n);if(pa[1]+tol<pb[0]||pb[1]+tol<pa[0])return false;
+ }
+ return true;
+}
+function collide(a,b){
+ if(a.maxX<b.minX||a.minX>b.maxX||a.maxY<b.minY||a.minY>b.maxY)return null;
+ let normal,depth=Infinity;
+ for(let vs of [a.verts,b.verts])for(let i=0;i<vs.length;i++){
+   let edge=sub(vs[(i+1)%vs.length],vs[i]),len=Math.hypot(edge.x,edge.y);if(len<1e-7)continue;
+   let n={x:-edge.y/len,y:edge.x/len},pa=project(a.verts,n),pb=project(b.verts,n),d1=pa[1]-pb[0],d2=pb[1]-pa[0];
+   if(d1<=0||d2<=0)return null;
+   if(Math.min(d1,d2)<depth){depth=Math.min(d1,d2);normal=d1<d2?n:{x:-n.x,y:-n.y};}
+ }
+ if(!normal)return null;
+ let n=normal,t={x:-n.y,y:n.x},pa=project(a.verts,n),pb=project(b.verts,n),av=a.verts.filter(p=>pa[1]-dot(p,n)<1.3),bv=b.verts.filter(p=>dot(p,n)-pb[0]<1.3);
+ let aa=project(av,t),bb=project(bv,t),lo=Math.max(aa[0],bb[0]),hi=Math.min(aa[1],bb[1]);
+ let locs=hi-lo>5?[lo,hi]:[(lo+hi)*.5];let plane=(pa[1]+pb[0])*.5;
+ return {a,b,n,t,depth,points:locs.map(q=>({p:{x:n.x*plane+t.x*q,y:n.y*plane+t.y*q},jn:0,jt:0,target:0}))};
+}
+function velocity(body,r){return {x:body.vx-body.w*r.y,y:body.vy+body.w*r.x};}
+function impulse(a,b,p,i){let ra={x:p.x-a.x,y:p.y-a.y},rb={x:p.x-b.x,y:p.y-b.y};a.vx-=i.x*a.invMass;a.vy-=i.y*a.invMass;a.w-=cross(ra,i)*a.invI;b.vx+=i.x*b.invMass;b.vy+=i.y*b.invMass;b.w+=cross(rb,i)*b.invI;}
+function solve(c,friction){
+ let {n,t}=c,a=rootOf(c.a),b=rootOf(c.b);
+ for(let cp of c.points){let p=cp.p,ra={x:p.x-a.x,y:p.y-a.y},rb={x:p.x-b.x,y:p.y-b.y};
+  let rv=sub(velocity(b,rb),velocity(a,ra)),kn=a.invMass+b.invMass+cross(ra,n)**2*a.invI+cross(rb,n)**2*b.invI;
+  let j=(cp.target-dot(rv,n))/kn,old=cp.jn;cp.jn=Math.max(0,old+j);j=cp.jn-old;impulse(a,b,p,{x:n.x*j,y:n.y*j});
+  rv=sub(velocity(b,rb),velocity(a,ra));let kt=a.invMass+b.invMass+cross(ra,t)**2*a.invI+cross(rb,t)**2*b.invI, f=-dot(rv,t)/kt,prev=cp.jt;cp.jt=clamp(prev+f,-friction*cp.jn,friction*cp.jn);f=cp.jt-prev;impulse(a,b,p,{x:t.x*f,y:t.y*f});
+ }
+}
+function step(bodies,params,dt=1/120){
+ const roots=[...new Set(bodies.map(rootOf))];
+ for(let b of roots)if(!b.static){b.vy+=params.gravity*dt;b.vx*=Math.exp(-.12*dt);b.vy*=Math.exp(-.10*dt);b.w*=Math.exp(-(params.rotDamping??.22)*dt);b.x+=b.vx*dt;b.y+=b.vy*dt;b.angle+=b.w*dt;if(b.parts)syncGroup(b);else b.update();}
+ let contacts=[];
+ for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+  let a=bodies[i],b=bodies[j],ra=rootOf(a),rb=rootOf(b);if(ra===rb||ra.static&&rb.static)continue;let c=collide(a,b);if(!c)continue;
+  for(let cp of c.points){let rv=sub(velocity(rb,{x:cp.p.x-rb.x,y:cp.p.y-rb.y}),velocity(ra,{x:cp.p.x-ra.x,y:cp.p.y-ra.y}));let vn=dot(rv,c.n);cp.target=vn< -110?-vn*params.bounce:0;}
+  contacts.push(c);
+ }
+ // Taller towers need more solver passes to transmit weight through many contacts.
+ // Keep the original budget for small towers; refine heavy stacks without changing
+ // masses, gravity, friction, or bounce.
+ const iterations=Math.min(72,18+Math.max(0,roots.length-9)*4);
+ for(let n=0;n<iterations;n++)for(let c of contacts)solve(c,params.friction);
+ // One deepest position correction for each pair of roots, even if several of
+ // their convex parts touch simultaneously.
+ const corrections=new Map();
+ for(let c of contacts){let a=rootOf(c.a),b=rootOf(c.b);let previous=corrections.get(a)?.get(b)||corrections.get(b)?.get(a);if(previous){if(c.depth>previous.depth){Object.assign(previous,{a,b,n:c.n,depth:c.depth});}}else{if(!corrections.has(a))corrections.set(a,new Map());corrections.get(a).set(b,{a,b,n:c.n,depth:c.depth});}}
+ for(let row of corrections.values())for(let {a,b,n,depth} of row.values()){let amount=Math.max(0,depth-.35)*.76/(a.invMass+b.invMass);a.x-=n.x*amount*a.invMass;a.y-=n.y*amount*a.invMass;b.x+=n.x*amount*b.invMass;b.y+=n.y*amount*b.invMass;}
+ for(let b of roots)if(!b.static){if(b.parts)syncGroup(b);else b.update();}
+ return contacts;
+}
+root.NekoPhysics={Body,step,collide,near,rootOf,joinGroup,kick};
+})(typeof globalThis!=='undefined'?globalThis:window);
